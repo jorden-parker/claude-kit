@@ -14,6 +14,9 @@ printf '%s\n' "$*" >> "$FAKE_PI_LOG"
 FAKE
 chmod +x "$sandbox/bin/pi"
 
+mkdir -p "$sandbox/agent/claude-kit/handoff/skills/handoff-menu"
+echo "left by an earlier sync" > "$sandbox/agent/claude-kit/handoff/skills/handoff-menu/SKILL.md"
+
 export FAKE_PI_LOG="$sandbox/pi.log"
 output="$(PATH="$sandbox/bin:$PATH" PI_CODING_AGENT_DIR="$sandbox/agent" bash "$sync_script" 2>&1)"
 sync_status=$?
@@ -44,6 +47,10 @@ for module_plugin in brainstorm ui-design draft-pr handoff small-plans project-n
   expect "$module_plugin is reported as running in an extension" output_has "$module_plugin: installed. Its tools run in a pi extension"
 done
 expect "brainstorm ships its skill" manifest_has brainstorm '.pi.skills == ["./skills"]'
+expect "brainstorm ships the skill its command loads" test -f "$package_root/brainstorm/skills/build-plans/SKILL.md"
+installs_no_menu_skill() { ! compgen -G "$package_root/*/skills/*-menu" >/dev/null; }
+expect "no -menu skill is installed, an earlier sync's included, since pi lists the commands themselves" installs_no_menu_skill
+expect "a plugin whose only skill was its -menu skill names no skills" manifest_has handoff '.pi | has("skills") | not'
 expect "brainstorm ships its prompt template" test -f "$package_root/brainstorm/prompts/brainstorm.md"
 expect "handoff ships its prompt template" test -f "$package_root/handoff/prompts/handoff.md"
 expect "a prompt-only plugin ships no extension" test ! -e "$package_root/prompt-optimizer/plugin-host-extension.js"

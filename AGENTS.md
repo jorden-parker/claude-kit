@@ -9,7 +9,7 @@ A plugin's completion is set up when all four of these are true:
 1. **The command is registered with an argument hint.** `hooks/register.ts` calls `$.command.register({ name, description, argumentHint })`, and the hint lists every subcommand.
 2. **A `prompt.autocomplete` hook suggests each subcommand.** The same file keeps a `SUBCOMMAND_SUGGESTIONS` list of `{ text, description }` entries and an `on("prompt.autocomplete", ...)` hook. The hook acts only on the first argument after the command, filters the list by `e.token`, and adds its matches to the suggestions from `next(e)`.
 3. **A test covers the hook.** `hooks/register.test.ts` calls the hook and checks the suggestions it returns.
-4. **A `-menu` skill lists the command.** `skills/<command>-menu/SKILL.md` has `name`, `description`, `argument-hint` and `disable-model-invocation: true` in its frontmatter, and its body passes `$ARGUMENTS` on to the command's instructions. Hosts whose menus show only skills, such as Orca, list the command through this skill.
+4. **A `-menu` skill lists the command.** `skills/<command>-menu/SKILL.md` has `name`, `description`, `argument-hint` and `disable-model-invocation: true` in its frontmatter, and its body passes `$ARGUMENTS` on to the command's instructions. Hosts whose menus show only skills, such as Orca, list the command through this skill. Only Claude Code plugins carry it: the `sync-*` scripts leave every `-menu` skill out, because Qwen Code, pi, OpenCode and Crush list the slash command itself and a second copy of the skill collides with one in `~/.agents/skills`.
 
 Copy the pattern from `plugins/handoff/` or `plugins/brainstorm/`.
 

@@ -92,7 +92,7 @@ test("pi: a hand-written portable command becomes a prompt with pi's placeholder
   expect(promptText).toContain("<draft>\n$ARGUMENTS\n</draft>");
   expect(
     JSON.parse(await readFile(join(installedFolder, "package.json"), "utf8")).pi
-  ).toEqual({ prompts: ["./prompts"], skills: ["./skills"] });
+  ).toEqual({ prompts: ["./prompts"] });
 });
 
 const readOpenCodeConfig = async (targetHome: string) =>

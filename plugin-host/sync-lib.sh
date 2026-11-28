@@ -47,8 +47,10 @@ stage_plugin() {
   local target="$1" plugin_folder="$2" staged_folder="$3" output_style_exclude=(--exclude output-styles)
   case "$target" in crush | opencode) output_style_exclude=() ;; esac
   mkdir -p "$staged_folder"
-  rsync -a --delete --exclude node_modules --exclude tests --exclude .git \
+  rsync -a --delete --delete-excluded --exclude node_modules --exclude tests --exclude .git \
+    --exclude '/skills/*-menu/' \
     ${output_style_exclude[@]+"${output_style_exclude[@]}"} "$plugin_folder/" "$staged_folder/"
+  rmdir "$staged_folder/skills" 2>/dev/null || true
   if uses_module_api "$plugin_folder" || hosts_command_hooks "$target" "$plugin_folder"; then
     bun "$repository_root/plugin-host/build.ts" "$target" "$plugin_folder" "$staged_folder"
   fi

@@ -198,6 +198,8 @@ store) and offers what it registers to each tool in the form that tool loads:
   and `resume` after `/handoff `. Each pi command answers `getArgumentCompletions`
   from the plugin's `prompt.autocomplete` hook. Qwen Code shows the argument hint
   only.
+- A command's `-menu` skill is not installed. It exists for hosts that list only
+  skills, and both tools list the slash command itself.
 - Left in Claude Code, because neither tool has a place for them: panes, toasts, and
   starting a new session from a command. Filling the composer works in pi only. A
   plugin's start-up host commands do not run either.

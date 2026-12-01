@@ -301,7 +301,7 @@ func TestPageHasResizableSidebarAndTitleThatFillsItsLine(t *testing.T) {
 		`id="sidebar-resizer"`,
 		`role="separator"`,
 		"setPointerCapture",
-		"min(var(--sidebar-width), 100vw - 240px)",
+		"--sidebar-shown-width: min(var(--sidebar-width), max(200px, 100vw - 600px))",
 		"text-wrap: pretty;\n        overflow-wrap: anywhere;",
 	} {
 		if !strings.Contains(page, expected) {
@@ -351,7 +351,7 @@ func TestPageFitsEveryRowAndChangesPlanStatus(t *testing.T) {
 			t.Errorf("page is missing %q", expected)
 		}
 	}
-	for _, forbidden := range []string{"50vw", "aria-valuemax=\"640\""} {
+	for _, forbidden := range []string{"50vw", "aria-valuemax=\"640\"", "100vw - 240px", "NARROWEST_NOTE_WIDTH = 240"} {
 		if strings.Contains(page, forbidden) {
 			t.Errorf("page still has %q", forbidden)
 		}

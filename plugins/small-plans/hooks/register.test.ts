@@ -1101,13 +1101,48 @@ test("/small-plans build finishes each plan with the finish tool, only after the
   });
 
   expect(submittedPrompts[0]).toContain(
-    `On PASS, call ${FINISH_TOOL} with the plan's path, the worktree and one short conventional commit subject`
+    `On PASS, call ${FINISH_TOOL} with the plan's path, the worktree, the base worktree and one short conventional commit subject`
   );
   expect(submittedPrompts[0]).toContain(
-    "It commits everything changed in the worktree with that subject alone, pushes the branch, removes the worktree, which keeps the branch, and marks the plan done."
+    "It commits everything changed in the worktree with that subject alone, pushes the branch, squash-merges it into the base worktree as one commit with the same subject, removes the worktree, which keeps the branch, and marks the plan done."
   );
   expect(submittedPrompts[0]).toContain(
     "Never call it before the reviewer answers PASS or you have fixed its findings in step 6."
+  );
+  expect(submittedPrompts[0]).toContain(
+    "the plan is not done and its worktree is kept"
+  );
+});
+
+test("/small-plans build decides one base worktree for every plan and asks when unsure", async ($, on) => {
+  const { submittedPrompts } = await runCommand($, on, "build", {
+    [STANDALONE_SET_PLAN]: "status: pending",
+  });
+
+  expect(submittedPrompts[0]).toContain(
+    "Base worktree: one checkout takes the work of every plan. Decide it once, before the first plan."
+  );
+  expect(submittedPrompts[0]).toContain(
+    `When ${PROJECT_FOLDER}/${STANDALONE_SET}/base-worktree.txt names a folder that exists, use it.`
+  );
+  expect(submittedPrompts[0]).toContain(
+    "When you are not sure, ask the user with AskUserQuestion"
+  );
+  expect(submittedPrompts[0]).toContain(
+    "every plan's branch starts from the base branch"
+  );
+});
+
+test("/small-plans build treats a missing module as a setup failure, not a fix round", async ($, on) => {
+  const { submittedPrompts } = await runCommand($, on, "build", {
+    [STANDALONE_SET_PLAN]: "status: pending",
+  });
+
+  expect(submittedPrompts[0]).toContain(
+    "installs the project's dependencies there"
+  );
+  expect(submittedPrompts[0]).toContain(
+    "A check that fails because a module, package or command is missing is a setup failure, not the plan's"
   );
 });
 
@@ -1133,14 +1168,14 @@ test("/small-plans build builds each plan in its own worktree on a branch named 
   });
 
   expect(submittedPrompts[0]).toContain(
-    "Each plan is built in its own git worktree, on its own branch:"
+    "Each plan is built in its own git worktree, on its own branch, and every finished plan is squash-merged into one base worktree:"
   );
   expect(submittedPrompts[0]).toContain(
     'follow the convention it states. Otherwise start an Explore agent with model "haiku"'
   );
   expect(submittedPrompts[0]).toContain("name the branch `<type>/<plan slug>`");
   expect(submittedPrompts[0]).toContain(
-    `Call ${START_TOOL} with the plan's path, a folder inside the repository, the branch and the base`
+    `Call ${START_TOOL} with the plan's path, the base worktree as the repository, the branch and the base branch`
   );
   expect(submittedPrompts[0]).toContain("then a line `Worktree: <path>`");
   expect(submittedPrompts[0]).toContain("bug for a fix");
@@ -1267,6 +1302,74 @@ test("start_small_plan checks out an existing branch that has no worktree withou
   ]);
 });
 
+const START_INPUT = {
+  path: STANDALONE_SET_PLAN,
+  repository: REPOSITORY,
+  branch: BRANCH,
+  base: "main",
+};
+const START_SEED = { [STANDALONE_SET_PLAN]: "status: pending" };
+const TOP_LEVEL: GitAnswer = { match: "--show-toplevel", stdout: REPOSITORY };
+
+test("start_small_plan installs the dependencies in every folder with a tracked lock file", async ($, on) => {
+  const { runs } = mockGit(
+    on,
+    [
+      TOP_LEVEL,
+      { match: "*pnpm-lock.yaml", stdout: "pnpm-lock.yaml\ndesign/bun.lock" },
+    ],
+    START_SEED
+  );
+
+  const reply = await callTool($, START_TOOL, START_INPUT);
+
+  expect(runs).toContainEqual({
+    argv: ["sh", "-c", "pnpm install"],
+    cwd: WORKTREE,
+  });
+  expect(runs).toContainEqual({
+    argv: ["sh", "-c", "bun install"],
+    cwd: `${WORKTREE}/design`,
+  });
+  expect(reply.result).toBe(`Worktree: ${WORKTREE}`);
+});
+
+test("start_small_plan runs the installCommand from .claude/quality.json over the lock file's", async ($, on) => {
+  const { runs } = mockGit(
+    on,
+    [TOP_LEVEL, { match: "*pnpm-lock.yaml", stdout: "pnpm-lock.yaml" }],
+    {
+      ...START_SEED,
+      [`${WORKTREE}/.claude/quality.json`]: '{"installCommand":"uv sync"}',
+    }
+  );
+
+  await callTool($, START_TOOL, START_INPUT);
+
+  expect(runs.filter((run) => run.argv[0] === "sh")).toEqual([
+    { argv: ["sh", "-c", "uv sync"], cwd: WORKTREE },
+  ]);
+});
+
+test("start_small_plan keeps the worktree and reports an install that fails", async ($, on) => {
+  const { files } = mockGit(
+    on,
+    [
+      TOP_LEVEL,
+      { match: "*pnpm-lock.yaml", stdout: "pnpm-lock.yaml" },
+      { match: "pnpm install", exitCode: 1, stdout: "ERR_PNPM_FETCH_404" },
+    ],
+    START_SEED
+  );
+
+  const reply = await callTool($, START_TOOL, START_INPUT);
+
+  expect(reply.result).toBe(
+    `Worktree: ${WORKTREE}\nInstall: FAIL\n$ pnpm install (in ${WORKTREE})\nERR_PNPM_FETCH_404`
+  );
+  expect(files.get(STANDALONE_SET_PLAN)).toContain("status: in-progress");
+});
+
 test("start_small_plan refuses a branch that starts with a dash and runs no git", async ($, on) => {
   const { commands } = mockGit(on, [], {
     [STANDALONE_SET_PLAN]: "status: pending",
@@ -1305,28 +1408,100 @@ const FINISH_GIT: GitAnswer[] = [
 const FINISH_INPUT = {
   path: STANDALONE_SET_PLAN,
   worktree: WORKTREE,
+  base_worktree: REPOSITORY,
   subject: "feat: add the toggle",
 };
+const CHANGED_PLAN_WORKTREE: GitAnswer = {
+  match: "--porcelain",
+  stdout: " M src/toggle.ts",
+};
+const STAGED_SQUASH: GitAnswer = {
+  match: "--name-only",
+  stdout: "src/toggle.ts",
+};
 
-test("finish_small_plan commits, pushes, removes the worktree and marks the plan done, in that order", async ($, on) => {
+test("finish_small_plan commits, pushes, squash-merges into the base worktree, removes the worktree and marks the plan done, in that order", async ($, on) => {
   const { files, commands } = mockGit(
     on,
-    [{ match: "--porcelain", stdout: " M src/toggle.ts" }, ...FINISH_GIT],
+    [CHANGED_PLAN_WORKTREE, STAGED_SQUASH, ...FINISH_GIT],
     FINISH_SEED
   );
 
   const reply = await callTool($, FINISH_TOOL, FINISH_INPUT);
 
-  expect(commands.slice(-4)).toEqual([
+  expect(commands.slice(-7)).toEqual([
     ["git", "-C", WORKTREE, "add", "-A"],
     ["git", "-C", WORKTREE, "commit", "-m", "feat: add the toggle"],
     ["git", "-C", WORKTREE, "push", "-u", "origin", BRANCH],
+    ["git", "-C", REPOSITORY, "merge", "--squash", BRANCH],
+    ["git", "-C", REPOSITORY, "diff", "--cached", "--name-only"],
+    ["git", "-C", REPOSITORY, "commit", "-m", "feat: add the toggle"],
     ["git", `--git-dir=${REPOSITORY}/.git`, "worktree", "remove", WORKTREE],
   ]);
   expect(files.get(STANDALONE_SET_PLAN)).toContain("status: done");
   expect(reply.result).toBe(
-    `Plan marked done: ${BRANCH} is committed and pushed, and the worktree is removed.`
+    `Plan marked done: ${BRANCH} is committed, pushed and squash-merged into ${REPOSITORY}, and the worktree is removed.`
   );
+});
+
+test("finish_small_plan refuses a base worktree that is missing or the plan's own worktree, and runs no git", async ($, on) => {
+  const { commands } = mockGit(on, FINISH_GIT, FINISH_SEED);
+
+  const missing = await callTool($, FINISH_TOOL, {
+    ...FINISH_INPUT,
+    base_worktree: "",
+  });
+  const own = await callTool($, FINISH_TOOL, {
+    ...FINISH_INPUT,
+    base_worktree: WORKTREE,
+  });
+
+  expect(missing.deny).toContain("base_worktree must be");
+  expect(own.deny).toContain("base_worktree must be");
+  expect(commands).toEqual([]);
+});
+
+test("finish_small_plan refuses a base worktree with staged changes and commits nothing", async ($, on) => {
+  const { commands } = mockGit(
+    on,
+    [{ match: "--quiet", exitCode: 1 }, CHANGED_PLAN_WORKTREE, ...FINISH_GIT],
+    FINISH_SEED
+  );
+
+  const reply = await callTool($, FINISH_TOOL, FINISH_INPUT);
+
+  expect(reply.deny).toContain(`${REPOSITORY} has staged changes`);
+  expect(commands.some((argv) => argv.includes("commit"))).toBe(false);
+});
+
+test("finish_small_plan undoes a squash merge that conflicts and leaves the plan in-progress with its worktree", async ($, on) => {
+  const { files, commands } = mockGit(
+    on,
+    [
+      {
+        match: "--squash",
+        exitCode: 1,
+        stdout: "CONFLICT (content): Merge conflict in src/toggle.ts",
+      },
+      CHANGED_PLAN_WORKTREE,
+      ...FINISH_GIT,
+    ],
+    FINISH_SEED
+  );
+
+  const reply = await callTool($, FINISH_TOOL, FINISH_INPUT);
+
+  expect(commands.at(-1)).toEqual([
+    "git",
+    "-C",
+    REPOSITORY,
+    "reset",
+    "--merge",
+  ]);
+  expect(files.get(STANDALONE_SET_PLAN)).toContain("status: in-progress");
+  expect(reply.deny).toContain("git merge --squash failed");
+  expect(reply.deny).toContain("Merge conflict in src/toggle.ts");
+  expect(reply.deny).toContain(WORKTREE);
 });
 
 test("finish_small_plan skips add and commit when the worktree is clean", async ($, on) => {
@@ -1348,23 +1523,34 @@ test("finish_small_plan skips add and commit when the worktree is clean", async 
   ]);
 });
 
-test("finish_small_plan keeps the worktree when the push fails, and still marks the plan done", async ($, on) => {
+test("finish_small_plan keeps the worktree when the push fails, merges nothing and leaves the plan in-progress", async ($, on) => {
   const { files, commands } = mockGit(
     on,
-    [
-      { match: "push", exitCode: 1 },
-      { match: "--porcelain", stdout: " M src/toggle.ts" },
-      ...FINISH_GIT,
-    ],
+    [{ match: "push", exitCode: 1 }, CHANGED_PLAN_WORKTREE, ...FINISH_GIT],
     FINISH_SEED
   );
 
   const reply = await callTool($, FINISH_TOOL, FINISH_INPUT);
 
-  expect(commands.some((argv) => argv.includes("remove"))).toBe(false);
+  expect(
+    commands.some((argv) => argv.includes("remove") || argv.includes("merge"))
+  ).toBe(false);
+  expect(files.get(STANDALONE_SET_PLAN)).toContain("status: in-progress");
+  expect(reply.deny).toContain("git push failed");
+  expect(reply.deny).toContain(WORKTREE);
+});
+
+test("finish_small_plan marks the plan done when only the worktree removal fails", async ($, on) => {
+  const { files } = mockGit(
+    on,
+    [{ match: "remove", exitCode: 1 }, STAGED_SQUASH, ...FINISH_GIT],
+    FINISH_SEED
+  );
+
+  const reply = await callTool($, FINISH_TOOL, FINISH_INPUT);
+
   expect(files.get(STANDALONE_SET_PLAN)).toContain("status: done");
-  expect(reply.result).toContain("git push failed");
-  expect(reply.result).toContain(WORKTREE);
+  expect(reply.result).toContain("git worktree remove failed");
 });
 
 test("finish_small_plan refuses the main checkout and commits nothing", async ($, on) => {
@@ -2354,6 +2540,47 @@ test("check_small_plan runs the plan's check in the worktree and saves a report 
       "Tests: none (no command found)",
       `Report: ${CHECK_REPORT}`,
     ].join("\n")
+  );
+});
+
+test("check_small_plan installs before the check, only where a lock file's folder holds a changed file", async ($, on) => {
+  const { runs } = mockGit(
+    on,
+    [
+      ...checkGit("design/src/auth.ts"),
+      {
+        match: "*pnpm-lock.yaml",
+        stdout: "design/pnpm-lock.yaml\nother/pnpm-lock.yaml",
+      },
+    ],
+    CHECK_SEED
+  );
+
+  await runCheck($);
+
+  expect(runs.filter((run) => run.argv[0] === "sh").slice(0, 2)).toEqual([
+    { argv: ["sh", "-c", "pnpm install"], cwd: `${WORKTREE}/design` },
+    { argv: ["sh", "-c", CHECK_COMMAND], cwd: WORKTREE },
+  ]);
+  expect(runs.some((run) => run.cwd === `${WORKTREE}/other`)).toBe(false);
+});
+
+test("check_small_plan reports an install that fails and keeps its output in the report", async ($, on) => {
+  const { files } = mockGit(
+    on,
+    [
+      ...checkGit("src/auth.ts"),
+      { match: "*pnpm-lock.yaml", stdout: "pnpm-lock.yaml" },
+      { match: "pnpm install", exitCode: 1, stdout: "ERR_PNPM_FETCH_404" },
+    ],
+    CHECK_SEED
+  );
+
+  const reply = await runCheck($);
+
+  expect(reply.result).toContain("Install: FAIL");
+  expect(files.get(CHECK_REPORT)).toContain(
+    `Install: FAIL\n$ pnpm install (in ${WORKTREE})\nERR_PNPM_FETCH_404`
   );
 });
 

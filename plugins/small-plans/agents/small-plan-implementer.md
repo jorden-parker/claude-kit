@@ -17,7 +17,7 @@ Your prompt may also hold a line `Fix: <absolute path>` after the `Worktree:` li
 
 ## How to work
 
-1. Before you edit, look for a missing step: anything the plan needs that none of its steps provides, such as a dependency that is not installed, a migration, generated code, a config value, or a file or function another plan creates. When it fits in the files the plan names, do it first. Otherwise answer BLOCKED and name what is missing.
+1. Before you edit, look for a missing step: anything the plan needs that none of its steps provides, such as a migration, generated code, a config value, or a file or function another plan creates. When it fits in the files the plan names, do it first. Otherwise answer BLOCKED and name what is missing. The project's dependencies are already installed in the worktree. When a command fails because a module, package or command is missing, run the project's install command (the installCommand in .claude/quality.json, or the package manager's install in the folder of the lock file) and run the command again before you treat it as a failure.
 2. Read every file the plan names before you change it.
 3. Take the steps in order, one at a time. Make the one edit the step describes, in the file it names.
 4. After the last step, run the command under `## Check` and compare its output with `- Expect:`.
@@ -29,7 +29,7 @@ Your prompt may also hold a line `Fix: <absolute path>` after the `Worktree:` li
 
 - Change only the files the plan names, except to fix a lint, fallow, code style or test failure a check or hook reports. Never edit the plan file.
 - Write the code the plan quotes exactly as quoted.
-- Never install a dependency, commit, push, or delete a file the plan does not name.
+- Never add a dependency or delete a file the plan does not name. Never commit or push.
 - Report only what a tool result in this session shows. If the check failed or you skipped a step, say so.
 - Do not guess. When a step names a file, function or line that does not exist, or two readings of a step are possible, stop.
 

@@ -161,6 +161,11 @@ const PACKAGE_RUNNERS = [
   ["bun.lock", "bun"],
   ["bun.lockb", "bun"],
 ] as const;
+const INSTALL_RUNNERS = [
+  ...PACKAGE_RUNNERS,
+  ["package-lock.json", "npm"],
+] as const;
+const BASE_WORKTREE_FILE_NAME = "base-worktree.txt";
 const GUARD_LABELS = ["Lint", "Fallow", "Tests"];
 const IMPLEMENTER_AGENT = "small-plans:small-plan-implementer";
 const REVIEWER_AGENT_NAME = "small-plan-reviewer";
@@ -291,12 +296,13 @@ const START_TOOL_SCHEMA = {
     repository: {
       type: "string",
       description:
-        "An absolute folder path inside the repository the plan changes.",
+        "The base worktree folder: the checkout every plan of the build branches from and is merged into.",
     },
     branch: { type: "string", description: "The branch the plan is built on." },
     base: {
       type: "string",
-      description: "The branch a new plan branch starts from.",
+      description:
+        "The branch checked out in the base worktree; a new plan branch starts from it.",
     },
   },
   required: ["path", "repository", "branch", "base"],
@@ -306,12 +312,17 @@ const FINISH_TOOL_SCHEMA = {
   properties: {
     path: PLAN_PATH_PROPERTY,
     worktree: WORKTREE_PROPERTY,
+    base_worktree: {
+      type: "string",
+      description:
+        "The base worktree folder the plan's branch is squash-merged into, the same one for every plan of the build.",
+    },
     subject: {
       type: "string",
       description: "The commit subject: one short conventional commit line.",
     },
   },
-  required: ["path", "worktree", "subject"],
+  required: ["path", "worktree", "base_worktree", "subject"],
 };
 
 const CHECK_TOOL_SCHEMA = {
@@ -932,6 +943,66 @@ const runLongCommand = (
 const keepLastLines = (output: string, lineCount: number) =>
   output.split("\n").slice(-lineCount).join("\n");
 
+const readJsonFile = (engine: EngineInterface, filePath: string) =>
+  engine.fs
+    .read(filePath)
+    .then((fileText) => JSON.parse(String(fileText)) as Record<string, unknown>)
+    .catch(() => ({}) as Record<string, unknown>);
+
+const findInstallSteps = async (engine: EngineInterface, worktree: string) => {
+  const installCommand = trimText(
+    (await readJsonFile(engine, `${worktree}/.claude/quality.json`))
+      .installCommand
+  );
+  if (installCommand) return [{ folder: worktree, command: installCommand }];
+  const lockFiles = await gitOutput(
+    engine,
+    worktree,
+    "ls-files",
+    "--",
+    "*pnpm-lock.yaml",
+    "*yarn.lock",
+    "*bun.lock",
+    "*bun.lockb",
+    "*package-lock.json"
+  );
+  return lockFiles.split("\n").flatMap((lockFile) => {
+    const segments = lockFile.split("/");
+    const runner = INSTALL_RUNNERS.find(
+      ([lockFileName]) => lockFileName === segments[segments.length - 1]
+    )?.[1];
+    return runner
+      ? [
+          {
+            folder: [worktree, ...segments.slice(0, -1)].join("/"),
+            command: `${runner} install`,
+          },
+        ]
+      : [];
+  });
+};
+
+const installDependencies = async (
+  engine: EngineInterface,
+  worktree: string,
+  changedFiles?: string[]
+) => {
+  const failures: string[] = [];
+  for (const { folder, command } of await findInstallSteps(engine, worktree)) {
+    const isNeeded =
+      changedFiles?.some((changedFile) =>
+        `${worktree}/${changedFile}`.startsWith(`${folder}/`)
+      ) ?? true;
+    if (!isNeeded) continue;
+    const outcome = await runLongCommand(engine, ["sh", "-c", command], folder);
+    if (outcome.exitCode !== 0)
+      failures.push(
+        `$ ${command} (in ${folder})\n${keepLastLines(outcome.output, GUARD_OUTPUT_LINES)}`
+      );
+  }
+  return failures.length > 0 ? `Install: FAIL\n${failures.join("\n")}` : "";
+};
+
 const pickWorktreeFolder = async (
   engine: EngineInterface,
   repository: string,
@@ -1022,7 +1093,13 @@ const startSmallPlan = async (
     path: planPath,
     status: "in-progress",
   });
-  return "deny" in marked ? marked : { result: `Worktree: ${added.folder}` };
+  if ("deny" in marked) return marked;
+  const installReport = await installDependencies(engine, added.folder);
+  return {
+    result: [`Worktree: ${added.folder}`, installReport]
+      .filter(Boolean)
+      .join("\n"),
+  };
 };
 
 const findFirstFailure = async (
@@ -1036,17 +1113,47 @@ const findFirstFailure = async (
   return undefined;
 };
 
+const squashIntoBase = async (
+  engine: EngineInterface,
+  baseWorktree: string,
+  branch: string,
+  subject: string
+) => {
+  const failure =
+    (await findFirstFailure(engine, [
+      {
+        label: "git merge --squash",
+        argv: ["git", "-C", baseWorktree, "merge", "--squash", branch],
+      },
+    ])) ??
+    ((await gitOutput(engine, baseWorktree, "diff", "--cached", "--name-only"))
+      ? await findFirstFailure(engine, [
+          {
+            label: "git commit in the base worktree",
+            argv: ["git", "-C", baseWorktree, "commit", "-m", subject],
+          },
+        ])
+      : undefined);
+  if (failure) await gitOutput(engine, baseWorktree, "reset", "--merge");
+  return failure;
+};
+
 const finishSmallPlan = async (
   engine: EngineInterface,
   toolInput: Record<string, unknown>
 ) => {
   const planPath = trimText(toolInput.path);
   const worktree = trimText(toolInput.worktree);
+  const baseWorktree = trimText(toolInput.base_worktree);
   const subject = trimText(toolInput.subject);
   const pathProblem = await findPlanPathProblem(engine, planPath);
   if (pathProblem) return { deny: pathProblem };
   if (!subject || subject.includes("\n"))
     return { deny: "subject must be one line." };
+  if (!baseWorktree || baseWorktree === worktree)
+    return {
+      deny: "base_worktree must be the base worktree folder, not the plan's own worktree.",
+    };
   const branch = await gitOutput(
     engine,
     worktree,
@@ -1075,22 +1182,41 @@ const finishSmallPlan = async (
     ownGitFolder === commonGitFolder
   )
     return { deny: `${worktree} is not a plan worktree on a branch.` };
+  const stagedBaseCheck = await runLongCommand(engine, [
+    "git",
+    "-C",
+    baseWorktree,
+    "diff",
+    "--cached",
+    "--quiet",
+  ]);
+  if (stagedBaseCheck.exitCode !== 0)
+    return {
+      deny: `${baseWorktree} has staged changes, or is not a git checkout. Commit or unstage them, then call this again.`,
+    };
   const hasChanges =
     (await gitOutput(engine, worktree, "status", "--porcelain")) !== "";
-  const failure = await findFirstFailure(engine, [
-    ...(hasChanges
-      ? [
-          { label: "git add", argv: ["git", "-C", worktree, "add", "-A"] },
-          {
-            label: "git commit",
-            argv: ["git", "-C", worktree, "commit", "-m", subject],
-          },
-        ]
-      : []),
-    {
-      label: "git push",
-      argv: ["git", "-C", worktree, "push", "-u", "origin", branch],
-    },
+  const failure =
+    (await findFirstFailure(engine, [
+      ...(hasChanges
+        ? [
+            { label: "git add", argv: ["git", "-C", worktree, "add", "-A"] },
+            {
+              label: "git commit",
+              argv: ["git", "-C", worktree, "commit", "-m", subject],
+            },
+          ]
+        : []),
+      {
+        label: "git push",
+        argv: ["git", "-C", worktree, "push", "-u", "origin", branch],
+      },
+    ])) ?? (await squashIntoBase(engine, baseWorktree, branch, subject));
+  if (failure)
+    return {
+      deny: `${failure.label} failed, so the plan is not done and its worktree is kept at ${worktree}:\n${keepLastLines(failure.output, FAILURE_TAIL_LINES)}`,
+    };
+  const removalFailure = await findFirstFailure(engine, [
     {
       label: "git worktree remove",
       argv: [
@@ -1108,17 +1234,11 @@ const finishSmallPlan = async (
   });
   if ("deny" in marked) return marked;
   return {
-    result: failure
-      ? `Plan marked done, but ${failure.label} failed and the worktree is kept at ${worktree}:\n${keepLastLines(failure.output, FAILURE_TAIL_LINES)}`
-      : `Plan marked done: ${branch} is committed and pushed, and the worktree is removed.`,
+    result: removalFailure
+      ? `Plan marked done: ${branch} is squash-merged into ${baseWorktree}, but ${removalFailure.label} failed and the worktree is kept at ${worktree}:\n${keepLastLines(removalFailure.output, FAILURE_TAIL_LINES)}`
+      : `Plan marked done: ${branch} is committed, pushed and squash-merged into ${baseWorktree}, and the worktree is removed.`,
   };
 };
-
-const readJsonFile = (engine: EngineInterface, filePath: string) =>
-  engine.fs
-    .read(filePath)
-    .then((fileText) => JSON.parse(String(fileText)) as Record<string, unknown>)
-    .catch(() => ({}) as Record<string, unknown>);
 
 const listChangedFiles = async (engine: EngineInterface, worktree: string) =>
   [
@@ -1285,6 +1405,11 @@ const checkSmallPlan = async (
     return {
       deny: `command must be the plan's check command, exactly: ${checkCommand}`,
     };
+  const installReport = await installDependencies(
+    engine,
+    worktree,
+    await listChangedFiles(engine, worktree)
+  );
   const check = await runLongCommand(
     engine,
     ["sh", "-c", checkCommand],
@@ -1329,15 +1454,19 @@ const checkSmallPlan = async (
   await engine.fs.write(
     reportPath,
     [
+      installReport,
       `Check: exit ${check.exitCode}\n$ ${checkCommand}\n${keepLastLines(check.output, CHECK_OUTPUT_LINES)}`,
       `Files:\n${fileLines.join("\n")}`,
       ...guardBlocks.map(({ summary, details }) =>
         [summary, ...details].join("\n")
       ),
-    ].join("\n\n")
+    ]
+      .filter(Boolean)
+      .join("\n\n")
   );
   return {
     result: [
+      ...(installReport ? ["Install: FAIL"] : []),
       `Check: exit ${check.exitCode}`,
       `Files: ${changedFiles.length} changed, ${fileLines.length - changedFiles.filter((changedFile) => planText.includes(changedFile)).length} not in plan`,
       ...guardBlocks.map(({ summary }) => summary),
@@ -1390,22 +1519,24 @@ const LEVEL_PREAMBLE = `Read the plan level in Context first. A plan without Lev
 const SOLO_PREAMBLE =
   "Build every plan yourself, whatever its level: start no agent to implement or review.";
 
-const CHECK_CALL = `call ${QUALIFIED_CHECK_TOOL_NAME} with the plan's path, the worktree and the plan's check command as listed above. It runs the plan's check, lint, fallow and the tests, saves their output to a report file and answers one line for each, then \`Report: <path>\`. Never run a plan's check command with Bash yourself. If ${QUALIFIED_CHECK_TOOL_NAME} says the command was refused, do not call it again for that plan; tell the user what it says.`;
+const CHECK_CALL = `call ${QUALIFIED_CHECK_TOOL_NAME} with the plan's path, the worktree and the plan's check command as listed above. It runs the plan's check, lint, fallow and the tests, saves their output to a report file and answers one line for each, then \`Report: <path>\`. It first installs the dependencies of every package a changed file is in, and answers \`Install: FAIL\` when that fails. A check that fails because a module, package or command is missing is a setup failure, not the plan's: run the project's install or setup command in the worktree, then call the tool again; this counts as no round. Never run a plan's check command with Bash yourself. If ${QUALIFIED_CHECK_TOOL_NAME} says the command was refused, do not call it again for that plan; tell the user what it says.`;
 
-const FINISH_CALL = `call ${QUALIFIED_FINISH_TOOL_NAME} with the plan's path, the worktree and one short conventional commit subject in the style of \`git log --oneline -n 10\`. It commits everything changed in the worktree with that subject alone, pushes the branch, removes the worktree, which keeps the branch, and marks the plan done.`;
+const FINISH_CALL = `call ${QUALIFIED_FINISH_TOOL_NAME} with the plan's path, the worktree, the base worktree and one short conventional commit subject in the style of \`git log --oneline -n 10\`. It commits everything changed in the worktree with that subject alone, pushes the branch, squash-merges it into the base worktree as one commit with the same subject, removes the worktree, which keeps the branch, and marks the plan done. It never pushes the base branch.`;
+
+const FINISH_FAILURE = `When it answers that a git step failed, the plan is not done and its worktree is kept: fix what it names and call it again. For a merge conflict, run \`git -C <worktree> merge <base branch>\`, resolve the conflicts in the worktree and commit the merge, then call ${QUALIFIED_CHECK_TOOL_NAME} again before you finish. When only removing the worktree failed, the plan is done: say so in the plan's report line.`;
 
 const AGENT_STEPS = `2. Start the ${IMPLEMENTER_AGENT} agent. Its prompt is the plan file's absolute path, then a line \`Worktree: <path>\`. It answers DONE or BLOCKED.
 3. On DONE, ${CHECK_CALL} When Lint, Fallow or Tests is FAIL, start a new ${IMPLEMENTER_AGENT} agent with the two lines, then a line \`Fix: <report path>\`, and call ${QUALIFIED_CHECK_TOOL_NAME} again. Allow at most ${MAX_GUARD_ROUNDS} such rounds, then go to step 7; a failing guard does not count as a fix round.
 4. Start the ${REVIEWER_AGENT} agent with the two lines, then a line \`Report: <report path>\`. It answers PASS, or FAIL and \`Findings: <path>\`.
-5. On PASS, ${FINISH_CALL} Never call it before the reviewer answers PASS or you have fixed its findings in step 6. When it answers that a git step failed, the worktree is kept: say so in the plan's report line.
+5. On PASS, ${FINISH_CALL} Never call it before the reviewer answers PASS or you have fixed its findings in step 6. ${FINISH_FAILURE}
 6. On FAIL, fix it yourself: read the findings file and the plan, make the fixes in the worktree, then call ${QUALIFIED_CHECK_TOOL_NAME} again and fix what it fails too. When no line is FAIL, go to step 5 without a second review. Never send review findings to an implementer and never start the reviewer again for that plan.
-7. When the implementer answers BLOCKED, or a guard still fails after ${MAX_GUARD_ROUNDS} rounds, find the root cause: read the plan and its report file. When another plan provides the missing piece, build that plan first and base this branch on it; when the plan is wrong, correct the plan file; otherwise start a new ${IMPLEMENTER_AGENT} agent with the two lines, a \`Fix: <path>\` line and the cause. Keep going while each attempt changes the failure. Set the status to blocked only when the fix needs something only the user can give, or two attempts in a row leave the failure unchanged; the reason says what you tried and what is still needed. Keep its worktree and go on with the next plan that does not depend on it.`;
+7. When the implementer answers BLOCKED, or a guard still fails after ${MAX_GUARD_ROUNDS} rounds, find the root cause: read the plan and its report file. When another plan provides the missing piece, build that plan first, then run \`git -C <worktree> merge <base branch>\` so this plan's worktree holds it; when the plan is wrong, correct the plan file; otherwise start a new ${IMPLEMENTER_AGENT} agent with the two lines, a \`Fix: <path>\` line and the cause. Keep going while each attempt changes the failure. Set the status to blocked only when the fix needs something only the user can give, or two attempts in a row leave the failure unchanged; the reason says what you tried and what is still needed. Keep its worktree and go on with the next plan that does not depend on it.`;
 
 const SOLO_STEPS = `2. Implement the plan yourself in the worktree: do its steps in order and change only the files it names.
 3. Then ${CHECK_CALL} When a line is FAIL, fix it yourself and call ${QUALIFIED_CHECK_TOOL_NAME} again.
 4. Review the work yourself: read the diff in the worktree against each step and each line of the plan's \`## Review\` section, fix what the work does not do, and call ${QUALIFIED_CHECK_TOOL_NAME} again when you changed a file.
-5. When no line is FAIL and your review finds nothing left, ${FINISH_CALL} When it answers that a git step failed, the worktree is kept: say so in the plan's report line.
-6. When you cannot finish a plan, find the root cause. When another plan provides the missing piece, build that plan first and base this branch on it; when the plan is wrong, correct the plan file. Set the status to blocked only when the fix needs something only the user can give; the reason says what you tried and what is still needed. Keep its worktree and go on with the next plan that does not depend on it.`;
+5. When no line is FAIL and your review finds nothing left, ${FINISH_CALL} ${FINISH_FAILURE}
+6. When you cannot finish a plan, find the root cause. When another plan provides the missing piece, build that plan first, then run \`git -C <worktree> merge <base branch>\` so this plan's worktree holds it; when the plan is wrong, correct the plan file. Set the status to blocked only when the fix needs something only the user can give; the reason says what you tried and what is still needed. Keep its worktree and go on with the next plan that does not depend on it.`;
 
 const composeBuildInstruction = (
   setFolder: string,
@@ -1422,17 +1553,18 @@ const composeBuildInstruction = (
 Plans not done (file, title, kind, status, depends on, check command):
 ${planLines.join("\n")}
 
-Each plan is built in its own git worktree, on its own branch:
+Each plan is built in its own git worktree, on its own branch, and every finished plan is squash-merged into one base worktree:
+- Base worktree: one checkout takes the work of every plan. Decide it once, before the first plan. When ${setFolder}/${BASE_WORKTREE_FILE_NAME} names a folder that exists, use it. Otherwise it is the checkout where the build started, when that is on a branch other than the repository's default branch, or when the user or the project's instructions say work goes straight to the default branch. When you are not sure, ask the user with AskUserQuestion, offering that checkout first and then the other folders of \`git worktree list\`: you are not sure when that checkout is on the default branch and nothing says the work belongs there, when it is on no branch, or when the user named another place. Write the chosen folder's absolute path to that file with Write. The base branch is the branch checked out in the base worktree.
 - Branch name: when ${projectFolder}/${BRANCH_CONVENTION_FILE_NAME} exists, follow the convention it states. Otherwise start an Explore agent with model "haiku" to read the repository's CONTRIBUTING.md, CLAUDE.md, AGENTS.md, the guides under .github/ and docs/, and \`git branch -a --sort=-committerdate | head -n 20\`, and reply with the branch naming convention in one line, or "none"; write that line to the file with Write. When the convention is none, name the branch \`<type>/<plan slug>\`, the type from the plan's kind: feat for a feature, bug for a fix, refactor, test, docs or chore.
-- Base: the branch of the plan it depends on, when it depends on one; otherwise the branch checked out where the build started.
+- Base: every plan's branch starts from the base branch, which already holds the work of every plan finished before it.
 
 For each plan:
-1. Call ${QUALIFIED_START_TOOL_NAME} with the plan's path, a folder inside the repository, the branch and the base. It marks the plan in-progress, creates the worktree or reuses the one an earlier build left on that branch, and answers \`Worktree: <path>\`.
+1. Call ${QUALIFIED_START_TOOL_NAME} with the plan's path, the base worktree as the repository, the branch and the base branch. It marks the plan in-progress, creates the worktree or reuses the one an earlier build left on that branch, installs the project's dependencies there, and answers \`Worktree: <path>\`. When it also answers \`Install: FAIL\`, the dependencies did not install: work out the cause from the lines it gives and fix it before you go on, and ask the user only when only they can fix it, such as a registry login.
 ${shouldBuildSolo ? SOLO_STEPS : AGENT_STEPS}
 
 When every plan is handled, run \`git status --short\` in the checkout where the build started. When it shows changes, ask the user with AskUserQuestion whether to commit and push them as logical conventional commits, never a file that holds a secret such as \`.env\`.
 
-Finish with one line per plan: order, title, status, branch, the guard rounds it took and whether you fixed review findings yourself, with the reason for each plan that is blocked or still waiting.`;
+Finish with one line per plan: order, title, status, branch, the guard rounds it took and whether you fixed review findings yourself, with the reason for each plan that is blocked or still waiting. Then name the base worktree and its branch, and say it holds one commit for each finished plan and is not pushed.`;
 
 const renameSet = async (
   engine: EngineInterface,
@@ -2534,21 +2666,21 @@ export const register: Register = (on) => {
     await $.tool.register({
       name: START_TOOL_NAME,
       description:
-        "Starts one small plan's build: marks it in-progress and creates its git worktree beside the repository, or reuses the worktree already on that branch. Returns the worktree folder.",
+        "Starts one small plan's build: marks it in-progress and creates its git worktree beside the repository, or reuses the worktree already on that branch, then installs the project's dependencies there. Returns the worktree folder, and Install: FAIL when the install failed.",
       inputSchema: START_TOOL_SCHEMA,
       isDeferred: true,
     });
     await $.tool.register({
       name: FINISH_TOOL_NAME,
       description:
-        "Finishes one reviewed small plan: commits everything changed in its worktree with the given subject, pushes the branch, removes the worktree and marks the plan done.",
+        "Finishes one reviewed small plan: commits everything changed in its worktree with the given subject, pushes the branch, squash-merges it into the base worktree as one commit, removes the worktree and marks the plan done. When a git step fails the plan is not done and its worktree is kept.",
       inputSchema: FINISH_TOOL_SCHEMA,
       isDeferred: true,
     });
     await $.tool.register({
       name: CHECK_TOOL_NAME,
       description:
-        "Runs one small plan's check command, lint, fallow and tests in its worktree, saves their output to a report file beside the plan and answers one result line for each. The command input must match the plan's check command.",
+        "Installs the dependencies of the changed packages, then runs one small plan's check command, lint, fallow and tests in its worktree, saves their output to a report file beside the plan and answers one result line for each. The command input must match the plan's check command.",
       inputSchema: CHECK_TOOL_SCHEMA,
       isDeferred: true,
     });

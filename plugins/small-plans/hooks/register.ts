@@ -1519,6 +1519,8 @@ const LEVEL_PREAMBLE = `Read the plan level in Context first. A plan without Lev
 const SOLO_PREAMBLE =
   "Build every plan yourself, whatever its level: start no agent to implement or review.";
 
+const WAIT_RULE = `Start every agent with run_in_background set to false and wait for its answer. While an agent works, run no command and edit no file: its answer is the next thing you act on. Never run lint, fallow or the tests with Bash yourself; ${QUALIFIED_CHECK_TOOL_NAME} runs them once, after the implementer answers DONE.`;
+
 const CHECK_CALL = `call ${QUALIFIED_CHECK_TOOL_NAME} with the plan's path, the worktree and the plan's check command as listed above. It runs the plan's check, lint, fallow and the tests, saves their output to a report file and answers one line for each, then \`Report: <path>\`. It first installs the dependencies of every package a changed file is in, and answers \`Install: FAIL\` when that fails. A check that fails because a module, package or command is missing is a setup failure, not the plan's: run the project's install or setup command in the worktree, then call the tool again; this counts as no round. Never run a plan's check command with Bash yourself. If ${QUALIFIED_CHECK_TOOL_NAME} says the command was refused, do not call it again for that plan; tell the user what it says.`;
 
 const FINISH_CALL = `call ${QUALIFIED_FINISH_TOOL_NAME} with the plan's path, the worktree, the base worktree and one short conventional commit subject in the style of \`git log --oneline -n 10\`. It commits everything changed in the worktree with that subject alone, pushes the branch, squash-merges it into the base worktree as one commit with the same subject, removes the worktree, which keeps the branch, and marks the plan done. It never pushes the base branch.`;
@@ -1548,7 +1550,7 @@ const composeBuildInstruction = (
   planName
     ? `Build only the plan at ${setFolder}/${planName}.md. If it depends on another plan listed below, which is not done, stop and say which.`
     : `Build the plans in ${setFolder}, in the order listed below. A plan waits until every plan it depends on is done.`
-} ${shouldBuildSolo ? SOLO_PREAMBLE : LEVEL_PREAMBLE} A plan's status changes through ${QUALIFIED_START_TOOL_NAME}, ${QUALIFIED_FINISH_TOOL_NAME} and, for blocked, ${QUALIFIED_STATUS_TOOL_NAME}; never edit ${INDEX_FILE_NAME} or a status line by hand. Load those three tools and ${QUALIFIED_CHECK_TOOL_NAME} with one ToolSearch call.
+} ${shouldBuildSolo ? SOLO_PREAMBLE : `${LEVEL_PREAMBLE} ${WAIT_RULE}`} A plan's status changes through ${QUALIFIED_START_TOOL_NAME}, ${QUALIFIED_FINISH_TOOL_NAME} and, for blocked, ${QUALIFIED_STATUS_TOOL_NAME}; never edit ${INDEX_FILE_NAME} or a status line by hand. Load those three tools and ${QUALIFIED_CHECK_TOOL_NAME} with one ToolSearch call.
 
 Plans not done (file, title, kind, status, depends on, check command):
 ${planLines.join("\n")}

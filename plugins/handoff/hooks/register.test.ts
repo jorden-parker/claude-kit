@@ -45,15 +45,19 @@ const mockHandoffFiles = (
       : answerGit("", 128);
   });
   on("fs.list", (_, e) => ({
-    value: [...handoffFiles.keys()]
-      .filter((path) => parentFolder(path) === e.path)
-      .map((path) => ({
-        name: path.slice(e.path.length + 1),
-        kind: "file" as const,
-        size: 0,
-        mtimeMs: 0,
-        isLink: false,
-      })),
+    value: [
+      ...new Set(
+        [...handoffFiles.keys()]
+          .filter((path) => path.startsWith(`${e.path}/`))
+          .map((path) => path.slice(e.path.length + 1))
+      ),
+    ].map((relativePath) => ({
+      name: relativePath.split("/")[0] ?? "",
+      kind: relativePath.includes("/") ? ("dir" as const) : ("file" as const),
+      size: 0,
+      mtimeMs: 0,
+      isLink: false,
+    })),
   }));
   on("fs.read", (_, e) => ({ value: handoffFiles.get(e.path) ?? "" }));
   on("fs.write", (_, e) => {
@@ -2477,8 +2481,6 @@ test(
   }
 );
 
-const REPOSITORY_QUESTION = "Which repository is this handoff about?";
-
 const RESUME_QUESTION = "Which handoff should be resumed?";
 const FIRST_HANDOFF_LABEL = "#1  2026-11-09 14:32  First recap";
 const SECOND_HANDOFF_LABEL = "#2  2026-11-09 14:32  Second recap";
@@ -2544,41 +2546,166 @@ testWithSession(
   }
 );
 
-for (const [repositoryLine, answers, projectName] of [
-  ["Repository: /src/notes-app", {}, "notes-app"],
-  [
-    "Repository: /src/notes-app | /src/billing",
-    { [REPOSITORY_QUESTION]: "/src/billing" },
-    "billing",
-  ],
-] as const) {
+const FOLDER_QUESTION = "Where should this handoff be filed?";
+const BILLING_FOLDER_LABEL = "billing";
+const NEW_VENDOR_FOLDER_LABEL = "vendor-research (new folder)";
+const SESSION_FOLDER_LABEL = "repo (new folder)";
+
+const testFolderLine = (
+  name: string,
+  folderLine: string,
+  body: (
+    ...args: [Engine, Record<string, string[]>, Map<string, string>]
+  ) => Promise<unknown>,
+  answers: Record<string, string> = {}
+) =>
   test(
-    `a recap whose ${repositoryLine} is filed under ${projectName}`,
+    name,
     { options: { writer: "haiku", hasConversationTurns: false } },
-    async ($, on) => {
+    ($, on) => {
       on("session.cwd", () => ({ value: "/repo" }));
       on("session.messages", () => ({ value: CONVERSATION }));
       mock.clock(on, { now: NOVEMBER_NINTH });
       mockStore(on);
       ignoreToasts(on);
-      answerRecap(
-        on,
-        `Fix the login\n${repositoryLine}\n\nGoal: the login works.`
-      );
-      answerQuestions(on, answers);
+      answerRecap(on, `Fix the login\n${folderLine}\n\nGoal: the login works.`);
+      const askedOptions = answerQuestions(on, answers);
       const handoffFiles = mockHandoffFiles(on, "");
-
-      await $.command.run(handoff("save"));
-
-      expect([...handoffFiles.keys()]).toEqual([
-        handoffPath(1, "fix-the-login", projectName),
-      ]);
-      expect(readSavedRecap(handoffFiles)).toBe(
-        "Fix the login\n\nGoal: the login works.\n"
+      handoffFiles.set(
+        handoffPath(1, "older-work", "billing"),
+        handoffText("Older work", NOVEMBER_NINTH, "", "billing")
       );
+      return body($, askedOptions, handoffFiles);
     }
   );
-}
+
+testFolderLine(
+  "a recap that names several folders asks where to file it, existing and new ones marked, and files it under the answer",
+  "Folder: vendor-research | billing",
+  async ($, askedOptions, handoffFiles) => {
+    await $.command.run(handoff("save"));
+
+    expect(askedOptions[FOLDER_QUESTION]).toEqual([
+      NEW_VENDOR_FOLDER_LABEL,
+      BILLING_FOLDER_LABEL,
+      SESSION_FOLDER_LABEL,
+    ]);
+    expect(
+      handoffFiles.get(handoffPath(2, "fix-the-login", "billing"))
+    ).toContain("project: billing\n");
+    expect(
+      handoffFiles.get(handoffPath(2, "fix-the-login", "billing"))
+    ).toContain("\n---\n\nFix the login\n\nGoal: the login works.\n");
+  },
+  { [FOLDER_QUESTION]: BILLING_FOLDER_LABEL }
+);
+
+testFolderLine(
+  "a new folder picked from the question is created, and the reply names it in the resume command",
+  "Folder: vendor-research",
+  async ($, askedOptions, handoffFiles) => {
+    const reply = await $.command.run(handoff("save"));
+
+    expect(askedOptions[FOLDER_QUESTION]).toEqual([
+      NEW_VENDOR_FOLDER_LABEL,
+      SESSION_FOLDER_LABEL,
+    ]);
+    expect(reply.text).toBe(
+      `Saved as handoff #1 in ${handoffPath(1, "fix-the-login", "vendor-research")}. Run /handoff resume 1 --topic vendor-research to load it into a new session.`
+    );
+    expect(handoffFiles.has(handoffPath(1, "fix-the-login", "repo"))).toBe(
+      false
+    );
+  },
+  { [FOLDER_QUESTION]: NEW_VENDOR_FOLDER_LABEL }
+);
+
+testFolderLine(
+  "a dismissed folder question files the handoff under the first folder the recap names",
+  "Folder: billing | vendor-research",
+  async ($, askedOptions, handoffFiles) => {
+    await $.command.run(handoff("save"));
+
+    expect(askedOptions[FOLDER_QUESTION]).toBeDefined();
+    expect(handoffFiles.has(handoffPath(2, "fix-the-login", "billing"))).toBe(
+      true
+    );
+  }
+);
+
+testFolderLine(
+  "a recap that names only the session's own folder asks nothing",
+  "Folder: repo",
+  async ($, askedOptions, handoffFiles) => {
+    const reply = await $.command.run(handoff("save"));
+
+    expect(askedOptions).toEqual({});
+    expect(reply.text).toBe(
+      `Saved as handoff #1 in ${handoffPath(1, "fix-the-login", "repo")}. Run /handoff resume 1 to load it into a new session.`
+    );
+  }
+);
+
+testFolderLine(
+  "a recap with a Repository line of an absolute path is filed under that repository's name",
+  "Repository: /src/notes-app",
+  async ($, askedOptions, handoffFiles) => {
+    await $.command.run(handoff("save"));
+
+    expect(handoffFiles.has(handoffPath(1, "fix-the-login", "notes-app"))).toBe(
+      true
+    );
+  }
+);
+
+test(
+  "the recap writer is told which handoff folders exist and which one is the session's own",
+  { options: { writer: "haiku", hasConversationTurns: false } },
+  async ($, on) => {
+    on("session.cwd", () => ({ value: "/repo" }));
+    on("session.messages", () => ({ value: CONVERSATION }));
+    mock.clock(on, { now: NOVEMBER_NINTH });
+    mockStore(on);
+    ignoreToasts(on);
+    const writerPrompts: string[] = [];
+    on("model.complete", (_, e) => {
+      writerPrompts.push(e.prompt);
+      return {
+        value: { isAnswered: true, text: "Resume prompt", usage: MODEL_USAGE },
+      };
+    });
+    const handoffFiles = mockHandoffFiles(on, "");
+    handoffFiles.set(
+      handoffPath(1, "older-work", "billing"),
+      handoffText("Older work", NOVEMBER_NINTH, "", "billing")
+    );
+
+    await $.command.run(handoff("save"));
+
+    expect(writerPrompts[0]).toContain(
+      "<folders>\nHandoff folders that exist: billing\nThis session's own folder: repo\n</folders>"
+    );
+  }
+);
+
+testWithSession(
+  "the folder line is left out of the recap filled into the composer",
+  CONVERSATION,
+  async ($, on) => {
+    mock.clock(on);
+    ignoreToasts(on);
+    const fills: string[] = [];
+    answerRecap(on, "Fix the login\nFolder: repo\n\nGoal: the login works.");
+    on("prompt.fill", (_, e) => {
+      fills.push(e.text);
+      return { isFilled: true };
+    });
+
+    await $.command.run(handoff(""));
+
+    expect(fills).toEqual(["Fix the login\n\nGoal: the login works."]);
+  }
+);
 
 const SPINNER_FRAME = /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]$/;
 
@@ -2736,7 +2863,7 @@ testOutsideRepository(
 );
 
 test(
-  "a topic skips the repository question",
+  "a topic skips the folder question",
   { options: { writer: "haiku", hasConversationTurns: false } },
   async ($, on) => {
     on("session.cwd", () => ({ value: "/repo" }));
@@ -2746,7 +2873,7 @@ test(
     ignoreToasts(on);
     answerRecap(
       on,
-      "Fix the login\nRepository: /src/notes-app | /src/billing\n\nGoal: the login works."
+      "Fix the login\nFolder: notes-app | billing\n\nGoal: the login works."
     );
     const askedOptions = answerQuestions(on, {});
     const handoffFiles = mockHandoffFiles(on, "");

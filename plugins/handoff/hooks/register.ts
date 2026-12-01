@@ -13,7 +13,7 @@ const OPEN_QUESTIONS_HEADING = "Open questions for the user:";
 const RECAP_RULES = `You write a handoff note: background context about the conversation below, which a fresh coding-agent session reads to understand what happened. It is not a task and never asks for work.
 The working directory, the conversation and the <guidance> and <decisions> blocks, when present, are the only sources: invent nothing they do not contain.
 Start with a one-line title that names the work, in 60 characters at most and with no period at the end, then a blank line.
-Right after the title line, when the work is about a git repository other than the working directory's, write a line "Repository: <absolute folder path>" naming it, judged from the files and commands in the conversation. When the work could belong to more than one repository, list each folder: "Repository: <path> | <path>". Leave the line out when the work is in the working directory's repository.
+If a <folders> block is present, write a line "Folder: <name>" right after the title line, naming the folder this note is filed under. Choose it with your own judgement from what the work is about, not from where the session runs. A folder that exists and fits the work is usually right. When none fits, name a new one after the repository or the topic at hand, in one to three lowercase words joined by hyphens; it need not be a repository. When more than one folder fits, list up to three, the best first: "Folder: <name> | <name>".
 Include the goal, what has been done, what is still open, and the files and commands mentioned. Write it as a description of the state of things, and never phrase any of it as instructions to do work.
 If decisions are left that only the user can make, end with a line reading exactly "${OPEN_QUESTIONS_HEADING}", then one line per decision in the form "- <question ending in a question mark> (<likely answer> | <likely answer>)", with two or three likely answers. Leave that section out when no such decision is left, and never list there what the next session can check for itself.
 If a <focus> block is present, center the note on it and keep the rest brief.
@@ -58,8 +58,8 @@ const describeNoHandoffs = (projectName: string) =>
   `No handoffs for ${projectName} yet. Run /handoff to create one.`;
 const RESUME_HINT =
   "Run /handoff resume <id> to load one into a new session, or claude-notes in a terminal to browse them all.";
-const describeResumeCommand = (handoffId: number) =>
-  `Run /handoff resume ${handoffId} to load it into a new session.`;
+const describeResumeCommand = (handoffId: number, resumeTopic: string) =>
+  `Run /handoff resume ${handoffId}${resumeTopic ? ` --topic ${resumeTopic}` : ""} to load it into a new session.`;
 
 type HandoffFile = { handoffId: number; path: string };
 
@@ -137,6 +137,7 @@ type HandoffDraft = {
   cwd: string;
   createdAt: number;
   topic?: string;
+  folderName?: string;
 };
 
 type LegacyHandoff = {
@@ -185,6 +186,9 @@ const describeGuidance = (notes: string) =>
 
 const NO_DECISION_LINE = "No question was left for the user.";
 
+const describeFolderListing = (folderListing: string | undefined) =>
+  folderListing ? `\n\n<folders>\n${folderListing}\n</folders>` : "";
+
 const describeDecisions = (decisionLines: string | undefined) =>
   decisionLines === undefined
     ? ""
@@ -220,6 +224,7 @@ type HandoffArguments =
       focus: string;
       notes: string;
       decisionLines?: string;
+      folderListing?: string;
       topic?: string;
     };
 
@@ -348,7 +353,7 @@ const saveHandoff = async (
   const { projectName, folderPath } = await findHandoffFolder(
     engine,
     draft.cwd,
-    draft.topic
+    draft.folderName ?? draft.topic
   );
   const [newestFile] = await listHandoffFiles(engine, folderPath);
   const handoffId = (newestFile?.handoffId ?? 0) + 1;
@@ -367,27 +372,52 @@ const saveHandoff = async (
   return { handoffId, path };
 };
 
-const REPOSITORY_LINE = /^Repository: (.+)\n/m;
-const REPOSITORY_QUESTION = "Which repository is this handoff about?";
+const FOLDER_LINE = /^(?:Folder|Repository): (.+)\n/m;
+const FOLDER_QUESTION = "Where should this handoff be filed?";
+const NEW_FOLDER_MARK = " (new folder)";
+const MAX_FOLDER_CANDIDATES = 3;
 
-const readRepositoryCandidates = (recap: string) =>
-  (REPOSITORY_LINE.exec(recap)?.[1] ?? "")
+const listFolderNames = async (engine: EngineInterface) =>
+  (await engine.fs.list(await readHandoffsRoot(engine)).catch(() => []))
+    .filter((entry) => entry.kind === "dir")
+    .map((entry) => entry.name);
+
+const describeFolders = async (engine: EngineInterface) =>
+  `Handoff folders that exist: ${(await listFolderNames(engine)).join(", ") || "none yet"}\nThis session's own folder: ${await resolveProjectName(engine, await engine.session.cwd())}`;
+
+const readFolderCandidates = (recap: string) =>
+  (FOLDER_LINE.exec(recap)?.[1] ?? "")
     .split("|")
     .map((candidate) => candidate.trim())
-    .filter((candidate) => candidate.startsWith("/"));
+    .filter(Boolean)
+    .slice(0, MAX_FOLDER_CANDIDATES);
 
-const chooseRepositoryFolder = async (
+const chooseFolderName = async (
   engine: EngineInterface,
-  candidates: string[]
+  recap: string,
+  sessionFolderName: string
 ) => {
-  if (candidates.length < 2) return candidates[0];
+  const candidateNames = await Promise.all(
+    readFolderCandidates(recap).map((candidate) =>
+      candidate.startsWith("/")
+        ? resolveProjectName(engine, candidate)
+        : toProjectName(candidate)
+    )
+  );
+  const folderNames = [...new Set([...candidateNames, sessionFolderName])];
+  const [bestName = sessionFolderName] = folderNames;
+  if (folderNames.length < 2) return bestName;
+  const existingNames = await listFolderNames(engine);
   try {
-    return await engine.ui.ask(REPOSITORY_QUESTION, {
+    const answer = await engine.ui.ask(FOLDER_QUESTION, {
       header: QUESTION_DIALOG_HEADER,
-      options: candidates,
+      options: folderNames.map((name) =>
+        existingNames.includes(name) ? name : `${name}${NEW_FOLDER_MARK}`
+      ),
     });
+    return toProjectName(answer.replace(NEW_FOLDER_MARK, ""));
   } catch {
-    return undefined;
+    return bestName;
   }
 };
 
@@ -397,16 +427,24 @@ const saveSessionHandoff = async (
   focus: string,
   topic?: string
 ) => {
-  const repositoryFolder = topic
-    ? undefined
-    : await chooseRepositoryFolder(engine, readRepositoryCandidates(recap));
-  return saveHandoff(engine, {
-    recap: recap.replace(REPOSITORY_LINE, ""),
+  const sessionFolder = await engine.session.cwd();
+  const sessionFolderName = topic
+    ? ""
+    : await resolveProjectName(engine, sessionFolder);
+  const folderName =
+    topic || (await chooseFolderName(engine, recap, sessionFolderName));
+  const savedFile = await saveHandoff(engine, {
+    recap: recap.replace(FOLDER_LINE, ""),
     focus,
     topic,
-    cwd: repositoryFolder || (await engine.session.cwd()),
+    folderName,
+    cwd: sessionFolder,
     createdAt: await engine.clock.now(),
   });
+  return {
+    ...savedFile,
+    resumeTopic: folderName === sessionFolderName ? "" : folderName,
+  };
 };
 
 const readHandoff = async (engine: EngineInterface, file: HandoffFile) => {
@@ -496,7 +534,8 @@ const RECAP_TIMEOUT_MS = 15000;
 const describeSteering = (request: RecapRequest) =>
   describeFocus(request.focus) +
   describeGuidance(request.notes) +
-  describeDecisions(request.decisionLines);
+  describeDecisions(request.decisionLines) +
+  describeFolderListing(request.folderListing);
 
 const buildConversationPrompt = (request: RecapRequest) => {
   const preamble = buildConversationPreamble(
@@ -780,6 +819,7 @@ const deliverRecap = async (
     return {
       text: `The recap looks like it holds a secret (${secretKinds.join(", ")}), so it was not saved or handed on. Take the secret out of the conversation and run /handoff again.`,
     };
+  const shownRecap = recapText.replace(FOLDER_LINE, "");
   const saveOutcome = await saveSessionHandoff(
     engine,
     recapText,
@@ -794,12 +834,12 @@ const deliverRecap = async (
     return {
       text:
         typeof saveOutcome === "string"
-          ? `${saveFailure} The recap:\n\n${recapText}`
-          : `Saved as handoff #${saveOutcome.handoffId} in ${saveOutcome.path}. ${describeResumeCommand(saveOutcome.handoffId)}`,
+          ? `${saveFailure} The recap:\n\n${shownRecap}`
+          : `Saved as handoff #${saveOutcome.handoffId} in ${saveOutcome.path}. ${describeResumeCommand(saveOutcome.handoffId, saveOutcome.resumeTopic)}`,
     };
   }
   if (saveFailure) showToast(engine, saveFailure);
-  return offerRecapInThisSession(engine, recapText, isRecapOnScreen);
+  return offerRecapInThisSession(engine, shownRecap, isRecapOnScreen);
 };
 
 const buildResumeBox = async (
@@ -1021,7 +1061,13 @@ const runRecap = async (
     return { text: ASKING_QUESTIONS_MESSAGE };
   }
   showStep(engine, progress, WRITING_STEP);
-  const recapStart = await startRecap(engine, request, progress.writer);
+  const listedRequest = request.topic
+    ? request
+    : {
+        ...request,
+        folderListing: await describeFolders(engine).catch(() => undefined),
+      };
+  const recapStart = await startRecap(engine, listedRequest, progress.writer);
   if (recapStart.delegation !== undefined) {
     const { delegation, delegationPrefix } = recapStart;
     progress.awaitedRecap = delegation.awaitedRecap;
@@ -1038,7 +1084,7 @@ const runRecap = async (
   return deliverWithProgress(
     engine,
     progress,
-    request,
+    listedRequest,
     recapStart.recap,
     false
   );

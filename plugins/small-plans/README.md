@@ -70,8 +70,11 @@ The tool refuses a plan, and names every problem at once, when:
 
 Plans used to live in `~/.claude/small-plans`; `claude-kit-update` moves that folder to `~/.local/share/small-plans` after updating plugins, leaving any project folder that already exists at the new path in place.
 
-- A plain `project` name that is not an absolute path is used as given, so a plan can belong to a topic that is not a repository; an absolute path is resolved to its repository.
-- `<project>` is the repository the plan changes. Claude picks it from the work being planned, not from the folder the session started in, and asks you when more than one repository fits. The folder is named after the repository, shared by its worktrees (the name the handoff plugin uses too), also from a deleted `<repo>/.claude/worktrees/<name>` worktree. Build plans saved for another repository from a session in that repository
+- `<project>` is a folder named after what the work is about. You never have to name it, and it need not be a repository: it can be a new folder for the topic at hand
+- Claude is shown the folders that exist and picks from the work being planned, not from the folder the session started in. A folder that exists and fits usually wins; when none fits it gives a repository or a new topic name
+- When the working directory's repository is the only folder that fits, the plans are saved there with no question. Otherwise Claude asks you where they go, offering the folders it thinks fit, best first and new ones marked, with the working directory's repository last
+- A plain `project` name is used as given; an absolute path is resolved to its repository. A repository's folder is named after the repository, shared by its worktrees (the name the handoff plugin uses too), also from a deleted `<repo>/.claude/worktrees/<name>` worktree
+- `/small-plans build`, `review`, `rename` and `board` look at the working directory's repository. Build plans saved for another repository from a session in that repository
 - `<set>` groups the plans of one planning run: the date and time (UTC), added by the tool, then the short name Claude gives the work, such as `2026-11-19-1542-dark-mode-toggle`. A later plan saved under the same short name within the hour joins that set; after that the short name starts a new set, and the older one takes plans by its full folder name. A set planned from a handoff ends in `handoff-<handoff file name>`, such as `2026-11-19-1542-handoff-007-fix-login`
 - `<order>` is the plan's place in the build order, two digits; `<slug>` comes from the title
 - Each file starts with front matter: `title`, `project`, `set`, `order`, `kind`, `status`, `depends_on` when it has any, and `created`

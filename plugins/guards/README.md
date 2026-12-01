@@ -59,6 +59,13 @@ check. Each hook is a pure `decide(event)` function in `hooks/`, run through
   running it or sending it to `guards:worker`. A `! <command>` line for a step
   only the user can do (interactive login, device, credentials) passes. Opt out
   with `GUARDS_SELF_CHECK=0`.
+- **unchecked-guard** (Stop): blocks once when the last reply names something
+  Claude did not check: a line that starts with "Not checked", "Not verified",
+  "Not tested", "Unchecked" or "Unverified", or an "I didn't check" sentence.
+  Claude then checks it before it gives the plan or answer, and keeps such a
+  line only for what it cannot check from here, with the reason. A line that
+  says nothing was left unchecked passes. Opt out with
+  `GUARDS_UNCHECKED_GUARD=0`.
 
 ## Agent
 

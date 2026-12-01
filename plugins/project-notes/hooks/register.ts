@@ -357,7 +357,7 @@ export const register: Register = (on) => {
     });
     await $.tool.register({
       name: WRITE_TOOL_NAME,
-      description: `Saves one note about a project as a Markdown file under ~/.local/share/project-notes/<project>/<category>/, where <project> is the repository the note is about (or a plain topic name used as given when it is not a repository), chosen from its subject rather than the working directory; when that is unclear, ask the user with AskUserQuestion before saving. Call it when the user asks for a project note, or when the work turned up something a later session on this project should know. One note per separate thing. ${DEBUGGING_RULES}`,
+      description: `Saves one note about a project as a Markdown file under ~/.local/share/project-notes/<project>/<category>/, where <project> is the repository the note is about (or a plain topic name used as given when it is not a repository), chosen from its subject rather than the working directory; when that is unclear, ask the user with AskUserQuestion before saving. Call it when the user asks for a project note, or when the work turned up something a later session on this project should know. One note per separate thing. In the body, put each repository name, file name, path, command, function, type, flag and any other code or file reference in backticks, such as \`claude-kit\` and \`src/auth.ts\`. ${DEBUGGING_RULES}`,
       inputSchema: WRITE_TOOL_SCHEMA,
       isDeferred: true,
     });

@@ -49,14 +49,14 @@ Categories: `fact`, `finding`, `decision`, `reference`, and `debugging`. Debuggi
 
 ## Storage
 
-All existing store paths are preserved for compatibility with `claude-notes` (`notes-viewer`):
+All existing store paths are preserved for compatibility with `claude-kit notes` (`notes-viewer`):
 
 - `~/.local/share/handoffs/<project>/<id>-<title>.md` (override with `HANDOFFS_DIR`)
 - `~/.local/share/project-notes/<project>/<category>/<date>-<slug>.md` (override with `PROJECT_NOTES_DIR`)
 - `~/.local/share/small-plans/<project>/...` (override with `SMALL_PLANS_DIR`)
 - `~/.local/share/brainstorm/<project>/...` (override with `BRAINSTORM_DIR`)
 
-Run `claude-notes` in a terminal to browse every saved note in the browser.
+Run `claude-kit notes` in a terminal to browse every saved note in the browser.
 
 ## Dev
 

@@ -59,7 +59,7 @@ if (command === "rescan") {
 } else if (command === "analyze") {
   const limit = Number(process.argv[3] ?? 40);
   if (process.argv.length > 4 || !Number.isSafeInteger(limit) || limit < 1) {
-    console.error("Usage: claude-ledger analyze [positive session count]");
+    console.error("Usage: claude-kit ledger analyze [positive session count]");
     process.exit(2);
   }
   const analyzed = readNewestEntries(userHome, limit);
@@ -89,7 +89,7 @@ if (command === "rescan") {
 } else if (command === "fixed") {
   const title = process.argv[3];
   if (!title) {
-    console.error('Usage: claude-ledger --fixed "<title>"');
+    console.error('Usage: claude-kit ledger --fixed "<title>"');
     process.exit(2);
   }
   recordFix(userHome, title);
@@ -102,7 +102,7 @@ if (command === "rescan") {
       (/^\d{4}-\d{2}-\d{2}$/.test(date) &&
         new Date(date).toISOString().slice(0, 10) !== date))
   ) {
-    console.error("Usage: claude-ledger --verify [YYYY-MM-DD]");
+    console.error("Usage: claude-kit ledger --verify [YYYY-MM-DD]");
     process.exit(2);
   }
   const checks = date
@@ -127,7 +127,7 @@ if (command === "rescan") {
           check.title + " · " + check.since.slice(0, 10),
           "Laptop check-in · " +
             scale +
-            " · On your personal laptop, open claude-ledger → Record work results.",
+            " · On your personal laptop, open claude-kit ledger → Record work results.",
           (comparison.selected?.label ?? "Model context unknown") +
             " · Descriptive only; effort, provider route and workload uncontrolled.",
           "Before   " +
@@ -149,10 +149,10 @@ if (command === "rescan") {
       );
     } else {
       console.log(
-        "No fixes recorded. Use claude-ledger verify since YYYY-MM-DD."
+        "No fixes recorded. Use claude-kit ledger verify since YYYY-MM-DD."
       );
     }
-    console.log("Full report: claude-ledger verify all");
+    console.log("Full report: claude-kit ledger verify all");
   } else {
     console.log(
       checks.length
@@ -176,7 +176,7 @@ if (command === "rescan") {
               ].join("\n\n");
             })
             .join("\n\n")
-        : "No fixes recorded. Pass a date: claude-ledger --verify YYYY-MM-DD"
+        : "No fixes recorded. Pass a date: claude-kit ledger --verify YYYY-MM-DD"
     );
     printWorkResults();
   }

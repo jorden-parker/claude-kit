@@ -84,7 +84,7 @@ Plans used to live in `~/.claude/small-plans`; `claude-kit update` moves that fo
 - `index.md` lists every plan of the set in build order: order, linked title, kind, status and depends on. The plugin rewrites it each time a plan is saved, changes status, or is changed with Edit or Write. Do not edit it by hand: the next rewrite replaces it
 - Set `SMALL_PLANS_DIR` to keep the plans in another folder. Handoffs are read from `~/.local/share/handoffs`, or `HANDOFFS_DIR` when set
 
-The files are plain Markdown: edit, move or delete them with any tool. The claude-notes viewer also rewrites `index.md` when it saves, adds, moves or deletes a plan, and hides it from its list. A change made with any other tool reaches `index.md` at the next save or status change in that set. A set you write by hand builds like any other.
+The files are plain Markdown: edit, move or delete them with any tool. The claude-kit notes viewer also rewrites `index.md` when it saves, adds, moves or deletes a plan, and hides it from its list. A change made with any other tool reaches `index.md` at the next save or status change in that set. A set you write by hand builds like any other.
 
 ## Build
 
@@ -118,7 +118,7 @@ Work left uncommitted in the checkout where the build started is offered to you,
 
 ## Viewer
 
-Run `claude-notes` in a terminal to browse every saved note in the browser. See [Notes viewer](../../README.md#notes-viewer).
+Run `claude-kit notes` in a terminal to browse every saved note in the browser. See [Notes viewer](../../README.md#notes-viewer).
 
 ## Install
 

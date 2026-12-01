@@ -113,6 +113,9 @@ echo '[]' > "$sandbox/marketplaces.json"
 mkdir -p "$link_directory"
 ln -s "$repository_root/claude-kit-update" "$link_directory/claude-kit-update"
 ln -s "$repository_root/claude-kit-doctor" "$link_directory/claude-kit-doctor"
+ln -s "$repository_root/notes-viewer/claude-notes" "$link_directory/claude-notes"
+ln -s "$repository_root/agent-models/claude-agent-models" "$link_directory/claude-agent-models"
+ln -s "$repository_root/plugins/harness/bin/claude-ledger" "$link_directory/claude-ledger"
 ln -s /elsewhere/claude-kit-other "$link_directory/claude-kit-other"
 output="$(run_update)"
 status=$?
@@ -130,9 +133,10 @@ expect "installed plugins of other marketplaces are not updated" not_called "plu
 expect "an available claude-kit plugin that is not installed is not updated" not_called "plugin update new-plugin@claude-kit"
 expect "an available claude-kit plugin that is not installed is never installed" not_called "plugin install"
 expect "an available plugin of another marketplace is not installed" not_called "plugin install other@claude-plugins-official"
-expect "claude-notes is linked onto the PATH folder" links_to claude-notes "$repository_root/notes-viewer/claude-notes"
-expect "claude-agent-models is linked onto the PATH folder" links_to claude-agent-models "$repository_root/agent-models/claude-agent-models"
-expect "claude-ledger is linked onto the PATH folder" links_to claude-ledger "$repository_root/plugins/harness/bin/claude-ledger"
+for retired_command in claude-notes claude-agent-models claude-ledger; do
+  expect "the $retired_command link from before the rename is removed" [ ! -L "$link_directory/$retired_command" ]
+done
+expect "the removal of claude-agent-models names claude-kit agent-models" grep -qF "use claude-kit agent-models instead" <<<"$output"
 expect "claude-kit is linked onto the PATH folder" links_to claude-kit "$repository_root/claude-kit"
 expect "the claude-kit-update link from before the rename is removed" [ ! -L "$link_directory/claude-kit-update" ]
 expect "the claude-kit-doctor link from before the rename is removed" [ ! -L "$link_directory/claude-kit-doctor" ]
@@ -143,13 +147,13 @@ echo '[{"name": "claude-kit"}]' > "$sandbox/marketplaces.json"
 output="$(run_update)"
 expect "a second run exits 0" [ $? -eq 0 ]
 expect "an existing marketplace is not added again" not_called "plugin marketplace add"
-expect "existing links are kept" links_to claude-notes "$repository_root/notes-viewer/claude-notes"
+expect "existing links are kept" links_to claude-kit "$repository_root/claude-kit"
 
-rm "$link_directory/claude-notes"
-echo "my own script" > "$link_directory/claude-notes"
+rm "$link_directory/claude-kit"
+echo "my own script" > "$link_directory/claude-kit"
 output="$(run_update)"
-expect "a file of the user's own at a link path is left alone" grep -qx "my own script" "$link_directory/claude-notes"
-expect "a file left alone is reported" grep -qF "$link_directory/claude-notes" <<<"$output"
+expect "a file of the user's own at a link path is left alone" grep -qx "my own script" "$link_directory/claude-kit"
+expect "a file left alone is reported" grep -qF "$link_directory/claude-kit" <<<"$output"
 
 sed -i.bak 's/"memory@claude-kit"/"broken@claude-kit"/' "$sandbox/plugins.json"
 output="$(run_update)"
@@ -467,5 +471,16 @@ output="$(PATH="$sandbox/bin:$PATH" CLAUDE_CALLS="$claude_calls" PLUGINS_JSON="$
   CLAUDE_KIT_LEDGER_COMMAND="$sandbox/fake-ledger" LEDGER_CALLS="$ledger_calls" \
   CLAUDE_KIT_SYNC_DIR="$sandbox/sync" bash "$update_script" 2>&1)"
 expect "the old claude-kit-update hands over to claude-kit update" grep -qF "Start a new Claude Code session" <<<"$output"
+
+fake_tools="$sandbox/fake-tools"
+for tool_path in notes-viewer/claude-notes agent-models/claude-agent-models plugins/harness/bin/claude-ledger; do
+  mkdir -p "$fake_tools/$(dirname "$tool_path")"
+  printf '#!/usr/bin/env bash\necho "%s $*"\n' "$(basename "$tool_path")" > "$fake_tools/$tool_path"
+  chmod +x "$fake_tools/$tool_path"
+done
+cp "$repository_root/claude-kit" "$fake_tools/claude-kit"
+expect "claude-kit notes runs the notes viewer with its arguments" grep -qx "claude-notes small-plans" <<<"$(PATH="$system_path" bash "$fake_tools/claude-kit" notes small-plans)"
+expect "claude-kit agent-models runs the agent model picker" grep -qx "claude-agent-models -list" <<<"$(PATH="$system_path" bash "$fake_tools/claude-kit" agent-models -list)"
+expect "claude-kit ledger runs the token ledger" grep -qx "claude-ledger verify all" <<<"$(PATH="$system_path" bash "$fake_tools/claude-kit" ledger verify all)"
 
 [ "$failures" -eq 0 ] || exit 1

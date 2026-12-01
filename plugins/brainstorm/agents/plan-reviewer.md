@@ -39,6 +39,7 @@ Rules for every step file you write:
 - Never write these phrases outside code fences: "as appropriate", "if needed", "as needed", "where appropriate", "consider", "similar to", "etc.", "and so on", "you may", "TODO".
 - Repeat in each step's Context every rule that step must follow. A build can resume at any step, so no step relies on another step's Context.
 - Use paths relative to the project's working directory.
+- In the sentences you write, put each repository name, file name, path, command, function, type, flag and any other code or file reference in backticks, such as `claude-kit` and `src/auth.ts`. Title lines and the `- Plan:`, `- Kind:` and `- Depends on:` lines keep the form the example shows.
 
 When you return files, label each one with its path on a line of its own, then put the whole file in a fence of four backticks, because step files contain three. Label example: `### 01-token-expiry/step-02.md`.
 

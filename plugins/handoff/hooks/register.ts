@@ -19,6 +19,7 @@ If decisions are left that only the user can make, end with a line reading exact
 If a <focus> block is present, center the note on it and keep the rest brief.
 If a <guidance> block is present, it holds the user's rough notes about the session. Work out what they mean and write that into the note in your own clear words, as context or a constraint. Do not quote the notes, label them, or add them as a separate block.
 If a <decisions> block is present, the user has already been asked: it holds each question with the user's answer, or marked as left open. An answered question is settled: write it into the note in your own clear words, in the goal or as context or a constraint, and make the rest of the note agree with it. Do not quote the questions or the answers, label them, add them as a separate block, or list a settled question as open. The open questions are then only the ones the block marks as left open: list no others.
+Below the title and Folder lines, put each repository name, file name, path, command, function, type, flag and any other code or file reference in backticks, such as \`claude-kit\` and \`src/auth.ts\`.
 Output only the note, with no preamble, quotes or explanation.`;
 
 const RECENT_MESSAGE_COUNT = 40;

@@ -173,6 +173,7 @@ const PLAN_SHAPE = `The body holds these "## " headings, in this order: ${PLAN_S
 - Steps: a numbered list of at most ${MAX_STEPS} steps. Each step is one edit: the file path, the place in it, and what to write there. Quote the exact code where the wording matters.
 - Check: proves the behaviour the plan delivers works, not only that the code builds: "- Run:" with one command in backticks that exercises it, such as the test the plan adds or changes, or a command that runs the feature, and "- Expect:" with the exact output that counts as passing, such as the test name reported as passed or the value the command prints. A build, type-check, lint or format command alone is refused.
 - Review: a list of what a reviewer confirms by reading the diff, each line a fact that is true or false.
+- In every section, put each repository name, file name, path, command, function, type, flag and any other code or file reference in backticks, such as \`claude-kit\` and \`src/auth.ts\`.
 Vague wording is refused outside code fences: ${BANNED_PHRASES.join(", ")}. Say the exact thing instead.`;
 const PROJECT_PROPERTY = {
   type: "string",

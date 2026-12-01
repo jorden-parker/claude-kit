@@ -824,6 +824,14 @@ test("the planning prompt carries the index, plan and step templates", async ($,
   expect(instructions).toContain("## Done criteria");
 });
 
+test("the planning prompt asks for backticks around names, paths and code", async ($, on) => {
+  const instructions = await planningInstructions($, on);
+
+  expect(instructions).toContain(
+    "and any other code or file reference in backticks"
+  );
+});
+
 test("the planning prompt asks for Done criteria that prove the plan's behaviour works", async ($, on) => {
   const instructions = await planningInstructions($, on);
 

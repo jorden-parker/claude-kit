@@ -492,6 +492,9 @@ testWithSession(
     expect(spawnedAgents[0]?.model).toBe("haiku");
     expect(spawnedAgents[0]?.prompt).toContain("Do not use any tools");
     expect(spawnedAgents[0]?.prompt).toContain("Output only the note");
+    expect(spawnedAgents[0]?.prompt).toContain(
+      "and any other code or file reference in backticks"
+    );
     expect(spawnedAgents[0]?.prompt).toContain("Working directory: /repo");
     expect(spawnedAgents[0]?.prompt).toContain(
       "user: Fix the login bug in auth.ts"

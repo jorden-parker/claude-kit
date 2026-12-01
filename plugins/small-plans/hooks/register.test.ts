@@ -377,6 +377,26 @@ test("a check without an Expect line is refused", async ($, on) => {
   expect(files.size).toBe(0);
 });
 
+test("the write tool's description asks for backticks around names, paths and code", async ($, on) => {
+  let writeToolDescription = "";
+  on("command.register", (_, e) => ({ value: { command: e.name } }));
+  on("tool.register", (_, e) => {
+    if (e.name === "write_small_plan") writeToolDescription = e.description;
+    return { value: { tool: e.name } };
+  });
+  on("session.start", (_, e) => ({ cwd: e.cwd }));
+
+  await $.session.start({
+    cwd: "/repo",
+    surface: "terminal",
+    isInteractive: true,
+  });
+
+  expect(writeToolDescription).toContain(
+    "and any other code or file reference in backticks"
+  );
+});
+
 test("the write tool's description asks for a check that proves the plan's behaviour works", async ($, on) => {
   let writeToolDescription = "";
   on("command.register", (_, e) => ({ value: { command: e.name } }));

@@ -1070,6 +1070,8 @@ ${OUTER_FENCE}
 
 Rules for plan.md: its ## Done criteria prove the behaviour the plan delivers works, not only that the code builds. Each line is a backticked command, then ": expect" and the exact result that counts as passing. A build, type-check, lint or format command alone is refused. A spike plan's Done criteria run test -s on its findings.md path.
 
+Rule for every file: in the sentences you write, put each repository name, file name, path, command, function, type, flag and any other code or file reference in backticks, such as \`claude-kit\` and \`src/auth.ts\`. Title lines and the templates' own "- Name: value" lines, table rows and step links keep the form the templates show.
+
 Rules for every step file:
 - One small change per step: one file, or one test with the code it tests. Its Replace and Contents blocks hold at most ${MAX_CHANGED_LINES_PER_STEP} changed lines in total; aim under 40.
 - An edit is Action: replace or Action: create, with exactly the blocks the template shows for it.

@@ -902,6 +902,29 @@ test("/project-notes edit asks Claude to find the note and change it with Edit",
   expect(submittedPrompts[0]).toContain("/home/tester/.local/share/handoffs");
 });
 
+test("the write tool's description asks for backticks around names, paths and code", async ($, on) => {
+  let writeToolDescription = "";
+  on("command.register", (_, e) => ({ value: { command: e.name } }));
+  on("tool.register", (_, e) => {
+    if (e.name === "write_project_note") writeToolDescription = e.description;
+    return { value: { tool: e.name } };
+  });
+  on("session.start", (_, e) => ({ cwd: e.cwd }));
+
+  await $.session.start({
+    cwd: "/repo",
+    surface: "terminal",
+    isInteractive: true,
+  });
+
+  expect(writeToolDescription).toContain(
+    "and any other code or file reference in backticks"
+  );
+  expect(writeToolDescription.indexOf("in backticks")).toBeLessThan(
+    writeToolDescription.indexOf("The rest applies to a debugging note only")
+  );
+});
+
 test("every tool is registered behind ToolSearch", async ($, on) => {
   const deferredFlags: unknown[] = [];
   on("command.register", (_, e) => ({ value: { command: e.name } }));

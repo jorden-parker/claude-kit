@@ -28,6 +28,15 @@ run_outside_the_commit_hook() {
   )
 }
 
+export PATH="$PWD/node_modules/.bin:$PATH"
+
+run_package_script() {
+  local plugin_folder="$1" script_name="$2" script_text
+  script_text="$(jq -r --arg name "$script_name" '.scripts[$name] // empty' "$plugin_folder/package.json")"
+  [ -n "$script_text" ] || return 0
+  (cd "$plugin_folder" && bash -c "$script_text")
+}
+
 is_missing_generated_types() {
   grep -qs "claude-plugin/types" "$1/tsconfig.json" && [ ! -d "$1/.claude-plugin/types" ]
 }
@@ -58,29 +67,35 @@ if [ -n "$plugins_missing_a_version_bump" ]; then
   exit 1
 fi
 
+if [ "$is_staged_only" = true ] && ! git diff --cached --quiet -- plugins; then
+  if [ -x node_modules/.bin/lint-staged ]; then
+    lint-staged
+  else
+    echo "check: not formatting the staged plugin files, run pnpm install first" >&2
+  fi
+fi
+
 for manifest in plugins/*/package.json; do
   plugin_folder="$(dirname "$manifest")"
   should_check "$plugin_folder" || continue
   echo "check: $plugin_folder"
-  if [ "$is_staged_only" = true ]; then
-    (cd "$plugin_folder" && pnpm exec lint-staged)
-  fi
   if is_missing_generated_types "$plugin_folder"; then
     echo "check: skipping the $plugin_folder typecheck, Claude Code has not generated .claude-plugin/types there"
   else
-    (cd "$plugin_folder" && pnpm run typecheck)
+    run_package_script "$plugin_folder" typecheck
   fi
-  (cd "$plugin_folder" && run_outside_the_commit_hook pnpm run test)
+  run_outside_the_commit_hook run_package_script "$plugin_folder" test
 done
 
-if should_check agent-models; then
-  echo "check: agent-models"
-  (cd agent-models && run_outside_the_commit_hook go test ./...)
-fi
+for go_folder in agent-models notes-viewer; do
+  should_check "$go_folder" || continue
+  echo "check: $go_folder"
+  (cd "$go_folder" && run_outside_the_commit_hook go test ./...)
+done
 
-if should_check notes-viewer; then
-  echo "check: notes-viewer"
-  (cd notes-viewer && run_outside_the_commit_hook go test ./...)
+if should_check plugin-host; then
+  echo "check: plugin-host typecheck"
+  tsc -p plugin-host
 fi
 
 for bun_folder in plugin-host design-studio; do
@@ -96,20 +111,17 @@ for sync_test in tests/sync-*.test.sh; do
   run_outside_the_commit_hook bash "$sync_test"
 done
 
-if should_check claude-kit-update tests/claude-kit-update.test.sh notes-viewer/claude-notes agent-models/claude-agent-models; then
-  echo "check: tests/claude-kit-update.test.sh"
-  run_outside_the_commit_hook bash tests/claude-kit-update.test.sh
-fi
+run_script_test() {
+  local script_test="$1"
+  shift
+  should_check "$@" "$script_test" || return 0
+  echo "check: $script_test"
+  run_outside_the_commit_hook bash "$script_test"
+}
 
-if should_check claude-kit-doctor tests/claude-kit-doctor.test.sh; then
-  echo "check: tests/claude-kit-doctor.test.sh"
-  run_outside_the_commit_hook bash tests/claude-kit-doctor.test.sh
-fi
-
-if should_check check tests/check.test.sh; then
-  echo "check: tests/check.test.sh"
-  run_outside_the_commit_hook bash tests/check.test.sh
-fi
+run_script_test tests/claude-kit-update.test.sh claude-kit-update notes-viewer/claude-notes agent-models/claude-agent-models
+run_script_test tests/claude-kit-doctor.test.sh claude-kit-doctor
+run_script_test tests/check.test.sh check
 
 echo "check: tests/repository.test.sh"
 run_outside_the_commit_hook bash tests/repository.test.sh

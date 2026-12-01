@@ -24,12 +24,27 @@ expect_not_printed() {
   fi
 }
 
-rules_output="$(cd / && "$hook_directory/print-code-style-rules.sh" 2>&1)"
+state_root="$(mktemp -d)"
+trap 'rm -rf "$state_root"' EXIT
+session_id="session-start-test"
+gate_folder="$state_root/claude-verify-gate/$session_id"
+mkdir -p "$gate_folder"
+
+rules_output="$(cd / && printf '{"session_id":"%s"}' "$session_id" | TMPDIR="$state_root" "$hook_directory/session-start.sh" 2>&1)"
 
 expect_printed "prints the comments rule" "No comments or docstrings in code" "$rules_output"
 expect_printed "prints the naming rule" "Names: at least 3 characters" "$rules_output"
 expect_printed "prints the naming escape hatch" "naming-allowlist.txt" "$rules_output"
-expect_not_printed "leaves out the TDD rules" "## TDD" "$rules_output"
+expect_printed "prints the red step" "write one failing test, run it" "$rules_output"
+expect_printed "prints the rule against editing tests to pass" "Never edit a test to make it pass" "$rules_output"
+expect_printed "prints the test command pin" ".claude/tdd.json" "$rules_output"
+expect_not_printed "prints no errors" "No such file" "$rules_output"
+if [ -d "$gate_folder" ]; then
+  echo "FAIL: clears the session's verify gate state"
+  failures=$((failures + 1))
+else
+  echo "PASS: clears the session's verify gate state"
+fi
 
 [ "$failures" -eq 0 ] || { echo "$failures failure(s)"; exit 1; }
 echo "all passed"

@@ -47,7 +47,7 @@ STUB
 chmod +x "$sandbox/bin/git"
 
 mkdir -p "$sandbox/sync" "$sandbox/harnesses" "$sandbox/tools"
-for harness in qwen pi opencode crush; do
+for harness in qwen pi opencode crush codex; do
   cat > "$sandbox/sync/sync-$harness" <<STUB
 echo "sync-$harness" >> "\$CLAUDE_CALLS"
 echo "sync-$harness output"
@@ -416,10 +416,10 @@ output="$(PATH="$system_path" run_update)"
 status=$?
 expect "a machine with no other harness exits 0" [ "$status" -eq 0 ]
 expect "a machine with no other harness syncs nothing" not_called "sync-"
-expect "the tools that are not installed are named as not synced" grep -qxF "Not on the PATH, so not synced: qwen pi opencode crush" <<<"$output"
+expect "the tools that are not installed are named as not synced" grep -qxF "Not on the PATH, so not synced: qwen pi opencode crush codex" <<<"$output"
 
 output="$(PATH="$sandbox/harnesses:$system_path" run_update)"
-expect "only the missing tools are named as not synced" grep -qxF "Not on the PATH, so not synced: opencode crush" <<<"$output"
+expect "only the missing tools are named as not synced" grep -qxF "Not on the PATH, so not synced: opencode crush codex" <<<"$output"
 
 copied_checkout="$sandbox/copied-checkout"
 mkdir -p "$copied_checkout"

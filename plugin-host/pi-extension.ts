@@ -10,6 +10,7 @@ import {
   type Register,
 } from "./engine";
 import { callHostTool, listHostTools } from "./host-tools";
+import { FRONTMATTER_PATTERN } from "./installed-files";
 
 export type HostedPlugin = {
   pluginName: string;
@@ -48,7 +49,6 @@ type PiExtensionApi = {
 const CANCELLED_QUESTION_REASON = "The user cancelled the question.";
 const PROMPT_FOLDER = "prompts";
 const PROMPT_ARGUMENTS_PLACEHOLDER = "$ARGUMENTS";
-const FRONT_MATTER = /^---\n[\s\S]*?\n---\n\s*/;
 
 export const startHostedPlugin = async ({
   pluginName,
@@ -97,7 +97,7 @@ const readPromptTemplate = async (
       "utf8"
     );
     return template
-      .replace(FRONT_MATTER, "")
+      .replace(FRONTMATTER_PATTERN, "")
       .replaceAll(PROMPT_ARGUMENTS_PLACEHOLDER, args);
   } catch {
     return undefined;

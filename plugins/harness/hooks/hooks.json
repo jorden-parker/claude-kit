@@ -6,11 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" delegation-rules"
-          },
-          {
-            "type": "command",
-            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" ci-status",
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" delegation-rules,ci-status",
             "timeout": 10
           }
         ]
@@ -28,7 +24,17 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Edit|Write|NotebookEdit|mcp__harness__request_hook_bypass",
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" bypass-guard,bash-guard,reviewer-guard,commit-message-guard,delegate-guard,commit-guard",
+            "timeout": 600
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit|mcp__harness__request_hook_bypass",
         "hooks": [
           {
             "type": "command",
@@ -37,29 +43,20 @@
         ]
       },
       {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" bash-guard"
-          },
-          {
-            "type": "command",
-            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" commit-message-guard"
-          },
-          {
-            "type": "command",
-            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" commit-guard",
-            "timeout": 600
-          }
-        ]
-      },
-      {
         "matcher": "Read",
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" read-guard"
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" read-guard,delegate-guard"
+          }
+        ]
+      },
+      {
+        "matcher": "Grep|Glob|Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" delegate-guard"
           }
         ]
       },
@@ -69,15 +66,6 @@
           {
             "type": "command",
             "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" handback-trim"
-          }
-        ]
-      },
-      {
-        "matcher": "Read|Grep|Glob|Bash|Agent|Task",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" delegate-guard"
           }
         ]
       }
@@ -98,15 +86,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" browser-check"
-          },
-          {
-            "type": "command",
-            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" self-check"
-          },
-          {
-            "type": "command",
-            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" unchecked-guard"
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" browser-check,self-check,unchecked-guard"
           },
           {
             "type": "command",

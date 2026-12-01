@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { deny } from "./types.ts";
-import { hookLogPath, logLine } from "./run.ts";
+import { combineResults, hookLogPath, logLine } from "./run.ts";
 
 const now = new Date("2026-01-02T03:04:05.000Z");
 
@@ -72,7 +72,7 @@ test("a crashing hook exits 0 and logs the crash", () => {
     ["bun", join(import.meta.dir, "run.ts"), "browser-check"],
     {
       stdin: Buffer.from(JSON.stringify(event)),
-      env: { ...process.env, HOME: userHome },
+      env: { ...process.env, HOME: userHome, GUARDS_BROWSER_CHECK: "1" },
     }
   );
   expect(result.exitCode).toBe(0);
@@ -138,4 +138,82 @@ test("bash-trim deletes saved outputs older than seven days", () => {
     env: { ...process.env, HOME: temporaryFolder, TMPDIR: temporaryFolder },
   });
   expect(existsSync(oldOutputPath)).toBe(false);
+});
+
+const context = (text: string) => ({
+  output: {
+    hookSpecificOutput: {
+      hookEventName: "SessionStart",
+      additionalContext: text,
+    },
+  },
+});
+
+test("combineResults lets the first blocking result win alone", () => {
+  const blocked = deny("no");
+  expect(combineResults([context("a"), blocked, deny("later")])).toBe(blocked);
+});
+
+test("combineResults treats a non-zero exit code as blocking", () => {
+  const stopped = { exitCode: 2, stderr: "stop" };
+  expect(combineResults([null, stopped])).toBe(stopped);
+});
+
+test("combineResults joins every additional context into one output", () => {
+  const combined = combineResults([context("a"), null, context("b")]) as {
+    output: { hookSpecificOutput: { additionalContext: string } };
+  };
+  expect(combined.output.hookSpecificOutput.additionalContext).toBe("a\n\nb");
+});
+
+test("combineResults is null when no hook produced a result", () => {
+  expect(combineResults([null, null])).toBeNull();
+});
+
+const runHooks = (names: string, event: object, userHome: string) =>
+  Bun.spawnSync(["bun", join(import.meta.dir, "run.ts"), names], {
+    stdin: Buffer.from(JSON.stringify(event)),
+    env: { ...process.env, HOME: userHome, GUARDS_BROWSER_CHECK: "1" },
+  });
+
+test("a list of hooks runs in one process and logs each hook", () => {
+  const userHome = mkdtempSync(join(tmpdir(), "list-"));
+  const transcriptPath = join(userHome, "transcript.jsonl");
+  writeFileSync(transcriptPath, "");
+  const result = runHooks(
+    "self-check,unchecked-guard",
+    { hook_event_name: "Stop", transcript_path: transcriptPath },
+    userHome
+  );
+  expect(result.exitCode).toBe(0);
+  const logLines = existsSync(hookLogPath(userHome))
+    ? readFileSync(hookLogPath(userHome), "utf8").trim().split("\n")
+    : [];
+  expect(logLines.every((line) => line === "" || JSON.parse(line).hook)).toBe(
+    true
+  );
+});
+
+test("a crash in one listed hook does not stop the next", () => {
+  const userHome = mkdtempSync(join(tmpdir(), "list-crash-"));
+  const result = runHooks(
+    "browser-check,bash-guard",
+    {
+      hook_event_name: "PreToolUse",
+      tool_name: "Bash",
+      tool_input: { command: "echo ok" },
+      transcript_path: join(userHome, "missing.jsonl"),
+    },
+    userHome
+  );
+  expect(result.exitCode).toBe(0);
+  const logged = readFileSync(hookLogPath(userHome), "utf8");
+  expect(logged).toContain('"hook":"browser-check"');
+});
+
+test("an unknown name in a list is refused", () => {
+  const userHome = mkdtempSync(join(tmpdir(), "list-unknown-"));
+  const result = runHooks("bash-guard,nope", {}, userHome);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr.toString()).toContain("unknown hook nope");
 });

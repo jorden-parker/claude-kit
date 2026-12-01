@@ -20,10 +20,9 @@ if [ "${1:-}" = "--local" ]; then
   mkdir -p "$package_root"
   echo "claude-kit/" > "$package_root/../.gitignore"
 fi
-failed_plugins=()
 
 sync_plugin() {
-  local plugin_folder="${1%/}" plugin_name package_folder
+  local plugin_folder="$1" plugin_name package_folder
   plugin_name="$(read_plugin_name "$plugin_folder")"
   package_folder="$package_root/$plugin_name"
 
@@ -33,8 +32,7 @@ sync_plugin() {
   fi
 
   if ! stage_plugin pi "$plugin_folder" "$package_folder" || ! pi install "$package_folder" ${install_options[@]+"${install_options[@]}"} >/dev/null; then
-    echo "$plugin_name: FAILED to install"
-    failed_plugins+=("$plugin_name")
+    mark_failed "$plugin_name"
     return 0
   fi
 
@@ -52,6 +50,4 @@ sync_plugin() {
 }
 
 require_commands pi jq rsync bun node
-select_plugin_folders "$@"
-for plugin_folder in "${plugin_folders[@]}"; do sync_plugin "$plugin_folder"; done
-report_failed_plugins ${failed_plugins[@]+"${failed_plugins[@]}"}
+sync_plugins "$@"

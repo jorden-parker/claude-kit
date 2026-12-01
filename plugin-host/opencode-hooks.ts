@@ -1,12 +1,12 @@
 import { join, resolve } from "node:path";
 import {
   additionalContextsOf,
+  composePostToolContent,
   blockingReasonOf,
   composeToolUseTranscriptLine,
   composeUserTranscriptLine,
   definedValues,
   readHooksFile,
-  replacementTextOf,
   runEventHooks,
   type HookOutcome,
 } from "./command-hooks";
@@ -336,18 +336,12 @@ export const createOpenCodeHookPlugin = ({
         const pendingContexts = contextsByCallId.get(event.id) ?? [];
         contextsByCallId.delete(event.id);
         if (event.status !== "completed" || !event.result) return;
-        const replacement = definedValues(outcomes.map(replacementTextOf)).at(-1);
-        const additionalTexts = [
-          ...definedValues(outcomes.map(blockingReasonOf)),
-          ...pendingContexts,
-        ];
-        if (replacement === undefined && additionalTexts.length === 0) return;
-        event.result.content = [
-          ...(replacement === undefined
-            ? textPartsOf(event.result)
-            : [{ type: "text", text: replacement }]),
-          ...additionalTexts.map((text) => ({ type: "text", text })),
-        ];
+        const content = composePostToolContent(
+          textPartsOf(event.result),
+          outcomes,
+          pendingContexts
+        );
+        if (content) event.result.content = content;
       })
     );
 

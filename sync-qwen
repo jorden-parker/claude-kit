@@ -10,7 +10,6 @@ exit_after_usage_request "$usage" "${1:-}"
 
 qwen_home="${QWEN_HOME:-$HOME/.qwen}"
 staging_root="$qwen_home/claude-kit"
-failed_plugins=()
 
 has_qwen_loadable_parts() {
   [ -f "$1/hooks/hooks.json" ] || [ -d "$1/skills" ] || [ -d "$1/agents" ] ||
@@ -30,7 +29,7 @@ install_plugin() {
 }
 
 sync_plugin() {
-  local plugin_folder="${1%/}" plugin_name staged_folder
+  local plugin_folder="$1" plugin_name staged_folder
   plugin_name="$(read_plugin_name "$plugin_folder")"
   staged_folder="$staging_root/$plugin_name"
 
@@ -46,13 +45,12 @@ sync_plugin() {
   fi
 
   if ! install_plugin "$plugin_folder" "$plugin_name" "$staged_folder"; then
-    echo "$plugin_name: FAILED to install"
-    failed_plugins+=("$plugin_name")
+    mark_failed "$plugin_name"
     return 0
   fi
 
   if [ -f "$staged_folder/.mcp.json" ]; then
-    echo "$plugin_name: installed. Its tools and slash commands run through an MCP server; panes, autocomplete and composer fill stay in Claude Code"
+    echo "$plugin_name: installed. Its tools and slash commands run through an MCP server; $PANES_STAY_NOTE"
   elif uses_module_api "$plugin_folder"; then
     echo "$plugin_name: installed. Its slash commands run as prompts in Qwen Code"
   elif grep -rqs transcript_path "$plugin_folder/hooks"; then
@@ -63,7 +61,5 @@ sync_plugin() {
 }
 
 require_commands qwen jq rsync bun node
-select_plugin_folders "$@"
-for plugin_folder in "${plugin_folders[@]}"; do sync_plugin "$plugin_folder"; done
-rm -rf "$staging_root"
-report_failed_plugins ${failed_plugins[@]+"${failed_plugins[@]}"}
+trap 'rm -rf "$staging_root"' EXIT
+sync_plugins "$@"

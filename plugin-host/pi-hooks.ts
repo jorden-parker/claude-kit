@@ -1,17 +1,16 @@
 import { join, resolve } from "node:path";
 import {
   additionalContextsOf,
+  composePostToolContent,
   blockingReasonOf,
   definedValues,
   composeToolUseTranscriptLine,
   composeUserTranscriptLine,
   readHooksFile,
-  replacementTextOf,
   runEventHooks,
   type HookOutcome,
 } from "./command-hooks";
 
-export { doesMatcherMatch } from "./command-hooks";
 
 type HookContext = {
   cwd: string;
@@ -222,24 +221,13 @@ export const createPiHookExtension =
         },
         context
       );
-      const replacement = definedValues(outcomes.map(replacementTextOf)).at(-1);
-      const feedback = definedValues(outcomes.map(blockingReasonOf));
-      const additionalTexts = [
-        ...feedback,
-        ...(contextsByToolCallId.get(event.toolCallId) ?? []),
-      ];
+      const content = composePostToolContent(
+        event.content,
+        outcomes,
+        contextsByToolCallId.get(event.toolCallId) ?? []
+      );
       contextsByToolCallId.delete(event.toolCallId);
-      if (replacement === undefined && additionalTexts.length === 0) return undefined;
-      const baseContent =
-        replacement === undefined
-          ? event.content
-          : [{ type: "text", text: replacement }];
-      return {
-        content: [
-          ...baseContent,
-          ...additionalTexts.map((text) => ({ type: "text", text })),
-        ],
-      };
+      return content ? { content } : undefined;
     });
 
     pi.on("agent_before_settle", async (event, context) => {

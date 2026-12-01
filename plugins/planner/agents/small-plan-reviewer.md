@@ -2,6 +2,7 @@
 name: small-plan-reviewer
 description: Reviews one small plan's work. Used only by /small-plans build.
 model: sonnet
+maxTurns: 25
 omitClaudeMd: true
 tools: Read, Bash, Grep, Glob
 ---

@@ -14,6 +14,7 @@ import {
   QUALIFIED_MOVE_TOOL_NAME,
   resolveRepositoryFolder,
   toProjectName,
+  toSlug,
 } from "./note-folders";
 import { findSecretKinds } from "./secret-patterns";
 
@@ -59,7 +60,6 @@ const DEBUGGING_SECTIONS = [
 const SOURCE_FIELD = "source: ";
 const SOURCE_LINE_PATTERN = `^${SOURCE_FIELD}`;
 const LEGACY_BATCH_SIZE = 10;
-const MAX_SLUG_LENGTH = 60;
 const NOTES_COMMAND_PREFIX = "/project-notes ";
 const SUBCOMMAND_SUGGESTIONS = [
   {
@@ -131,14 +131,6 @@ const OWN_NOTE_REASON =
 
 const trimText = (requestedText: unknown) =>
   typeof requestedText === "string" ? requestedText.trim() : "";
-
-const toSlug = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-/, "")
-    .slice(0, MAX_SLUG_LENGTH)
-    .replace(/-$/, "");
 
 const findRepositoryFolder = async (engine: EngineInterface) =>
   resolveRepositoryFolder(engine, await engine.session.root());

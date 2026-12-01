@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+RETIRED_PLUGINS=(
+  ledger-tune:harness guards:harness token-ledger:harness adhd-style:harness
+  code-style:verify tdd:verify quality-gates:verify
+  handoff:memory project-notes:memory tidy-notes:memory
+  brainstorm:planner small-plans:planner
+)
+
+retired_plugin_names_json() {
+  printf '%s\n' "${RETIRED_PLUGINS[@]%%:*}" | jq -R . | jq -sc .
+}
+
 fail() {
   echo "$1" >&2
   exit 1
@@ -65,14 +76,14 @@ write_profile() {
   esac
   mkdir -p .claude
   [ -f "$settings_path" ] || echo '{}' > "$settings_path"
-  jq --arg profile "$profile_name" '
+  jq --arg profile "$profile_name" --argjson retired_names "$(retired_plugin_names_json)" '
     ["harness", "memory"] as $base |
     (if $profile == "coding" then ["verify", "draft-pr"]
      elif $profile == "ui" then ["verify", "draft-pr", "ui-design"]
      elif $profile == "planning" then ["planner", "prompt-optimizer"]
      else [] end) as $extras |
     ($base + $extras) as $enabled |
-    reduce ["ledger-tune", "guards", "token-ledger", "adhd-style", "code-style", "tdd", "quality-gates", "handoff", "project-notes", "tidy-notes", "brainstorm", "small-plans"][] as $retired
+    reduce $retired_names[] as $retired
       (. ; del(.enabledPlugins[($retired + "@claude-kit")])) |
     reduce ["harness", "verify", "memory", "planner", "draft-pr", "ui-design", "prompt-optimizer"][] as $plugin
       (. ; .enabledPlugins[($plugin + "@claude-kit")] = ($enabled | index($plugin) != null)) |
@@ -107,13 +118,14 @@ echo "Updating the claude-kit marketplace"
 claude plugin marketplace update claude-kit
 
 replacement_plugin_for() {
-  case "$1" in
-    ledger-tune@claude-kit|guards@claude-kit|adhd-style@claude-kit|token-ledger@claude-kit) echo "harness@claude-kit" ;;
-    code-style@claude-kit|tdd@claude-kit|quality-gates@claude-kit) echo "verify@claude-kit" ;;
-    handoff@claude-kit|project-notes@claude-kit|tidy-notes@claude-kit) echo "memory@claude-kit" ;;
-    brainstorm@claude-kit|small-plans@claude-kit) echo "planner@claude-kit" ;;
-    *) echo "" ;;
-  esac
+  local retired_pair
+  for retired_pair in "${RETIRED_PLUGINS[@]}"; do
+    if [ "${retired_pair%%:*}@claude-kit" = "$1" ]; then
+      echo "${retired_pair#*:}@claude-kit"
+      return
+    fi
+  done
+  echo ""
 }
 
 updated_items=()
@@ -157,7 +169,7 @@ while IFS=$'\t' read -r plugin_id plugin_scope project_path; do
     failed_steps+=("update $plugin_id")
     failed_replacements+=("${plugin_id}|${plugin_scope}|${plugin_directory}")
   fi
-done < <(jq -r '.installed | sort_by(.id | IN("ledger-tune@claude-kit","guards@claude-kit","adhd-style@claude-kit","token-ledger@claude-kit","code-style@claude-kit","tdd@claude-kit","quality-gates@claude-kit","handoff@claude-kit","project-notes@claude-kit","tidy-notes@claude-kit","brainstorm@claude-kit","small-plans@claude-kit"))[] | select(.id | endswith("@claude-kit")) | [.id, .scope, (.projectPath // "")] | @tsv' <<<"$inventory")
+done < <(jq -r --argjson retired_names "$(retired_plugin_names_json)" '.installed | sort_by(.id | IN($retired_names[] + "@claude-kit"))[] | select(.id | endswith("@claude-kit")) | [.id, .scope, (.projectPath // "")] | @tsv' <<<"$inventory")
 
 move_store_folder small-plans "small plans" SMALL_PLANS_DIR || failed_steps+=("move small plans")
 move_store_folder handoffs "handoffs" HANDOFFS_DIR || failed_steps+=("move handoffs")
@@ -166,7 +178,7 @@ move_store_folder brainstorm "brainstorm" BRAINSTORM_DIR || failed_steps+=("move
 
 sync_directory="${CLAUDE_KIT_SYNC_DIR:-$repository_root}"
 missing_harnesses=()
-for harness in qwen pi opencode crush; do
+for harness in qwen pi opencode crush codex; do
   if ! command -v "$harness" >/dev/null; then
     missing_harnesses+=("$harness")
     continue

@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage="Usage: ./sync-codex [plugin...]
+Installs this repo's plugins into Codex. T3 Code picks them up automatically when it uses the same Codex home. Run it again after changes.
+Without arguments it syncs every plugin under plugins/ and removes plugins that left the repo.
+CODEX_HOME overrides ~/.codex."
+
+source "$(dirname "$0")/plugin-host/sync-lib.sh"
+exit_after_usage_request "$usage" "${1:-}"
+
+codex_home="${CODEX_HOME:-$HOME/.codex}"
+marketplace_root="$codex_home/claude-kit"
+staging_root="$marketplace_root/plugins"
+
+has_codex_loadable_parts() {
+  uses_module_api "$1" || uses_command_hooks "$1" || [ -d "$1/skills" ] ||
+    [ -d "$1/context" ] || [ -d "$1/output-styles" ] || [ -d "$1/portable-commands" ]
+}
+
+describe_install() {
+  local plugin_folder="$1" staged_folder="$2" description="installed"
+  [ -f "$staged_folder/plugin-host-server.mjs" ] &&
+    description="$description. Its tools run through an MCP server; $PANES_STAY_NOTE"
+  uses_command_hooks "$plugin_folder" &&
+    description="$description. Its command hooks use Codex's compatible hook schema"
+  [ -d "$plugin_folder/agents" ] &&
+    description="$description. Claude-only agents are not ported; their reusable workflow remains in skills where available"
+  echo "$description"
+}
+
+remove_plugin() { codex plugin remove "$1@claude-kit" >/dev/null 2>&1 || true; }
+
+sync_plugin() {
+  local plugin_folder="$1" plugin_name staged_folder problem
+  plugin_name="$(read_plugin_name "$plugin_folder")"
+  staged_folder="$staging_root/$plugin_name"
+
+  if ! has_codex_loadable_parts "$plugin_folder"; then
+    remove_plugin "$plugin_name"
+    echo "$plugin_name: skipped. Nothing in it loads in Codex"
+    return 0
+  fi
+
+  if ! problem="$(stage_plugin codex "$plugin_folder" "$staged_folder" 2>&1)"; then
+    mark_failed "$plugin_name" "could not stage. $problem"
+    return 0
+  fi
+  if ! problem="$(codex plugin add "$plugin_name@claude-kit" 2>&1)"; then
+    mark_failed "$plugin_name" "could not install. $problem"
+    return 0
+  fi
+  echo "$plugin_name: $(describe_install "$plugin_folder" "$staged_folder")"
+}
+
+require_commands codex jq rsync bun node
+mkdir -p "$staging_root"
+jq '{
+  name: .name,
+  interface: { displayName: "claude-kit", shortDescription: "Portable coding workflows" },
+  plugins: [.plugins[] | {
+    name,
+    source: { source: "local", path: ("./plugins/" + .name) },
+    category: "Developer Tools"
+  }]
+}' "$repository_root/.claude-plugin/marketplace.json" > "$marketplace_root/marketplace.json"
+
+if ! codex plugin marketplace list 2>/dev/null | grep -Fq "$marketplace_root"; then
+  codex plugin marketplace add "$marketplace_root"
+fi
+
+sync_plugins "$@"

@@ -9,7 +9,7 @@ install any of them on its own. Sync scripts install the same plugins into
 
 | Plugin                                        | What it does                                                                          |
 | --------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [harness](plugins/harness/)                   | Cost-efficient core: defers noisy built-in tools, hides blocked agents, bounds reads (300 lines) and Bash/MCP/handback outputs, adds concise ADHD output style, guards commits, and records per-session token cost via `claude-ledger`. |
+| [harness](plugins/harness/)                   | Cost-efficient core: defers noisy built-in tools, hides blocked agents, bounds reads (300 lines) and Bash/MCP/handback outputs, adds concise ADHD output style, guards commits, and records per-session token cost via `claude-kit ledger`. |
 | [verify](plugins/verify/)                     | Unified coding guardrails: pre-edit comment, naming, and TDD checks, shared Bash verification cache, fallow commit/push gate, and bounded finish checks. |
 | [memory](plugins/memory/)                     | Session continuity and notes: `/handoff` (Haiku-first recaps), `/project-note` and `/project-notes` (categorised notes and zero-token folder audits), and `/tidy-notes` (zero-token note formatting). |
 | [planner](plugins/planner/)                   | `/small-plans`: splits work into small self-contained plans built by Haiku workers and reviewed by Sonnet. |
@@ -37,34 +37,30 @@ viewer and `/project-notes audit` still read the ones you have:
 - A slug is the title in lowercase letters, digits and hyphens, 60 characters at most
 - Handoffs, project notes and small plans start with front matter: `title`, `project`, `created` (UTC), then the fields of their kind. The title is a short name of the work
 - Brainstorm plans keep their own format, a `# Plan:` heading with `- Status:` lines, an `index.md` per run and step files
-- One local web page shows all four, picked from its sidebar: run `claude-notes` in a terminal (see [Notes viewer](#notes-viewer))
+- One local web page shows all four, picked from its sidebar: run `claude-kit notes` in a terminal (see [Notes viewer](#notes-viewer))
 
 ## Agent models
 
-`claude-agent-models` is a terminal UI for choosing which model each of this repo's subagents runs on. It runs from a terminal, from any folder, and saves the choices to `~/.claude/agent-models.json`.
+`claude-kit agent-models` is a terminal UI for choosing which model each of this repo's subagents runs on. It runs from a terminal, from any folder, and saves the choices to `~/.claude/agent-models.json`.
 
 ```
-ln -s ~/src/claude-kit/agent-models/claude-agent-models ~/.local/bin/claude-agent-models
-claude-agent-models           # pick a model per agent
-claude-agent-models -list     # print agents and models, then exit
+claude-kit agent-models           # pick a model per agent
+claude-kit agent-models -list     # print agents and models, then exit
 ```
 
 - It is a Go program, built on first run and again after it changes, so it needs Go: `brew install go`
-- On a machine with only the marketplace, link `~/.claude/plugins/marketplaces/claude-kit/agent-models/claude-agent-models` instead
-- It reads the agents of the checkout it is linked from; `-repo <path>` picks another
+- It reads the agents of the checkout `claude-kit` runs from; `-repo <path>` picks another
 
 ## Notes viewer
 
-`claude-notes` serves one local web page with every handoff, project note, small plan and brainstorm plan, picked from its sidebar. It runs from a terminal, not inside a session.
+`claude-kit notes` serves one local web page with every handoff, project note, small plan and brainstorm plan, picked from its sidebar. It runs from a terminal, not inside a session.
 
 ```
-ln -s ~/src/claude-kit/notes-viewer/claude-notes ~/.local/bin/claude-notes
-claude-notes                  # opens http://127.0.0.1:47618
-claude-notes small-plans      # opens on one section: handoffs, project-notes, small-plans or brainstorm
+claude-kit notes                  # opens http://127.0.0.1:47618
+claude-kit notes small-plans      # opens on one section: handoffs, project-notes, small-plans or brainstorm
 ```
 
 - It is a Go program, built on first run and again after the viewer changes, so it needs Go: `brew install go`
-- On a machine with only the marketplace, link `~/.claude/plugins/marketplaces/claude-kit/notes-viewer/claude-notes` instead
 - Every note and plan has Edit and Delete buttons. A small plan set's heading adds a plan to the set or deletes the whole set. Each delete asks first and can't be undone
 - A small plan or brainstorm plan has a Status menu beside its buttons: pending, in progress, done or blocked. It rewrites the plan's status line and the set's `index.md`
 - Drag the sidebar's right edge to resize it, or double-click the edge to fit the longest title in the section, closed folders included. A narrow window shows a narrower sidebar, so the note always keeps 600px
@@ -78,22 +74,27 @@ claude-notes small-plans      # opens on one section: handoffs, project-notes, s
   - Small plans: `set`, `order`, `kind` and `status` as small-plans writes them, `order` matching the file number, `depends_on` naming earlier plans, `## Goal`, `## Context`, `## Steps` (1 to 6 numbered), `## Check` (a command in backticks) and `## Review`, and none of the banned vague phrases outside code fences
   - Brainstorm plans: a `# Plan: <title>` first line, a `- Status:` line, `## Context`, `## Steps`, and no banned phrases
 - The server only writes files that match a section's note layout, and refuses requests from other hosts or origins. It listens on `127.0.0.1`, port `47618`; `CLAUDE_NOTES_PORT` picks another, `CLAUDE_NOTES_NO_OPEN=1` skips opening the browser
-- If it is already running, `claude-notes` opens the same page again. `Ctrl+C` stops it
+- If it is already running, `claude-kit notes` opens the same page again. `Ctrl+C` stops it
 - The Token use section lists each project's token use from token-ledger's `~/.cache/token-ledger/sessions/`, with a bar against the biggest project and a table of its sessions. It is read-only; `TOKEN_LEDGER_DIR` reads another folder
 - The page reloads the notes when you come back to its tab. Raw HTML in a note is not rendered
 - It serves `index.html` from the checkout and reloads the page whenever that file is saved. Go changes still need `Ctrl+C` and a rerun
 
 ## Set up and update
 
-`claude-kit` is one command with three subcommands:
+`claude-kit` is the one command for everything outside a session:
 
 ```
 claude-kit update                              # set up this machine and update everything
 claude-kit profile coding|ui|planning|notes    # pick the plugins for the project in the current folder
 claude-kit doctor                              # compare checkout and installed plugin versions
+claude-kit notes [section]                     # browse saved notes (see Notes viewer)
+claude-kit agent-models [-list]                # pick each subagent's model (see Agent models)
+claude-kit ledger [verify|analyze|...]         # the token ledger from the harness plugin
 ```
 
-`claude-kit update` sets up a machine and brings every installed claude-kit plugin up to date in one run. A plugin retired into another one (guards, tdd, handoff, brainstorm and the rest) is replaced by the plugin that took it over, in the same scope. A plugin that is not installed yet is installed with `claude plugin install <plugin>@claude-kit --scope user`. Each plugin update is recorded as a fix, so `claude-ledger verify` can compare sessions before and after it. The first run, by its path, links it onto the PATH; after that `claude-kit update` works from any terminal:
+On a machine with only the marketplace, run or link `~/.claude/plugins/marketplaces/claude-kit/claude-kit` instead.
+
+`claude-kit update` sets up a machine and brings every installed claude-kit plugin up to date in one run. A plugin retired into another one (guards, tdd, handoff, brainstorm and the rest) is replaced by the plugin that took it over, in the same scope. A plugin that is not installed yet is installed with `claude plugin install <plugin>@claude-kit --scope user`. Each plugin update is recorded as a fix, so `claude-kit ledger verify` can compare sessions before and after it. The first run, by its path, links it onto the PATH; after that `claude-kit update` works from any terminal:
 
 ```
 ~/src/claude-kit/claude-kit update
@@ -104,7 +105,7 @@ claude-kit doctor                              # compare checkout and installed 
 3. Updates the claude-kit marketplace
 4. Updates every installed claude-kit plugin in its own scope
 5. Runs `./sync-qwen`, `./sync-pi`, `./sync-opencode`, `./sync-crush` and `./sync-codex`, each only when its tool (`qwen`, `pi`, `opencode`, `crush`, `codex`) is on the PATH. Each installs every plugin for your user. The tools it did not find are named in one line, so a missing sync shows. A checkout that still has a `.pi/settings.json` from the old project-level setup is reported as a failure, with the folder to delete
-6. Links `claude-notes`, `claude-agent-models`, `claude-ledger` and `claude-kit` into `~/.local/bin` (`CLAUDE_KIT_LINK_DIR` picks another folder); a real file already at that path is left alone. It removes the `claude-kit-update` and `claude-kit-doctor` links from before the rename
+6. Links `claude-kit` into `~/.local/bin` (`CLAUDE_KIT_LINK_DIR` picks another folder); a real file already at that path is left alone. It removes the `claude-kit-update`, `claude-kit-doctor`, `claude-notes`, `claude-agent-models` and `claude-ledger` links from before the rename
 
 It needs `git`, `claude` and `jq` on the PATH, plus `rsync`, `bun` and `node` when it syncs another tool. A failed pull, update or sync does not stop the others; the run ends by naming each failure and exits 1. A sync prints its output only when it fails. Start a new Claude Code session afterwards to load the updated plugins.
 
@@ -403,12 +404,13 @@ design-studio/cli.ts "Onboarding screen for a recipe app" --variants 2 --size 9b
 .claude-plugin/marketplace.json   lists every plugin and its folder
 plugins/<name>/                   one plugin: its own plugin.json, README, package.json scripts and tests
 plugin-host/                      runs register.ts plugins and command hooks outside Claude Code (engine, MCP server, hook bridges, build)
-notes-viewer/                     claude-notes: the local web page for saved notes (Go)
-agent-models/                     claude-agent-models: the terminal UI that picks each subagent's model (Go)
+notes-viewer/                     claude-kit notes: the local web page for saved notes (Go)
+agent-models/                     claude-kit agent-models: the terminal UI that picks each subagent's model (Go)
 design-studio/                    standalone tool: fresh mockups from a local Qwen model, with a live monitor page
 sync-qwen, sync-pi, sync-opencode, sync-crush, sync-codex   install the plugins into Qwen Code, pi, OpenCode, Crush and Codex
 claude-kit update                 sets up the marketplace, updates every installed claude-kit plugin, syncs the other tools
 claude-kit profile <name>         turns plugins on or off for the project in the current folder
+claude-kit notes, agent-models, ledger   run the notes viewer, the agent model picker and the token ledger
 claude-kit doctor                 compares each plugin's checkout version with the installed one
 claude-kit-update                 hands over to claude-kit update, for checkouts pulled from before the rename
 check                             runs every test suite; --staged runs only staged ones (the pre-commit hook); --changed-since <rev> runs only the ones changed since that commit (CI); fails when a plugin changed since origin/main without a version bump

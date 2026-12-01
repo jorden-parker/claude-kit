@@ -13,4 +13,4 @@ If the first word is `audit`: call `mcp__memory__audit_note_folders`. Show the u
 
 If the first word is `edit`: change a saved note as the rest of the arguments say, or ask the user which note to change and how when they say nothing. Notes, handoffs, small plans and brainstorms are Markdown files under ~/.local/share/handoffs, ~/.local/share/project-notes, ~/.local/share/small-plans and ~/.local/share/brainstorm, one folder per repository. Find the file with Glob or Grep there, Read it, then change it with Edit, never with a shell command, keeping its front matter lines (project:, status:, cwd:) unless the change is to them. Never edit an index.md: the plugins rewrite it. Change a small plan's status with `mcp__planner__set_small_plan_status`. Reply with one line naming each changed file.
 
-Otherwise tell the user: run `claude-notes` in a terminal to browse every project note, and use `/project-notes-menu organise`, `edit <change>` or `audit`.
+Otherwise tell the user: run `claude-kit notes` in a terminal to browse every project note, and use `/project-notes-menu organise`, `edit <change>` or `audit`.

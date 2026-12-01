@@ -1342,7 +1342,7 @@ testWithSession(
 );
 
 const RESUME_HINT =
-  "Run /handoff resume <id> to load one into a new session, or claude-notes in a terminal to browse them all.";
+  "Run /handoff resume <id> to load one into a new session, or claude-kit notes in a terminal to browse them all.";
 
 testWithSession(
   "list shows the project's handoffs, newest first, with their first line",

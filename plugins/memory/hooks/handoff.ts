@@ -63,7 +63,7 @@ const TITLE_LINE = /^\s*(?:#+\s*)?(.*\S)\s*/;
 const describeNoHandoffs = (projectName: string) =>
   `No handoffs for ${projectName} yet. Run /handoff to create one.`;
 const RESUME_HINT =
-  "Run /handoff resume <id> to load one into a new session, or claude-notes in a terminal to browse them all.";
+  "Run /handoff resume <id> to load one into a new session, or claude-kit notes in a terminal to browse them all.";
 const describeResumeCommand = (handoffId: number, resumeTopic: string) =>
   `Run /handoff resume ${handoffId}${resumeTopic ? ` --topic ${resumeTopic}` : ""} to load it into a new session.`;
 

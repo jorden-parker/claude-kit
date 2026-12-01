@@ -17,7 +17,7 @@ Load mcp__planner__write_small_plan before you draft the first plan: its descrip
 
 The plugin writes index.md in the set folder, listing every plan with its order, kind, status and dependencies, and rewrites it each time a plan is saved, edited with Edit or Write, or changes status. Never write or edit index.md yourself, and change a saved plan with mcp__planner__update_small_plan, or Edit for a wording fix, never with a shell command, so the index stays true.
 
-When every plan is saved, reply with one line per plan (order, kind, title, the orders it depends on), then the work you left out and why. End by naming claude-notes, a terminal command, to read the plans and /small-plans build to have small models build them, and suggest a new session only when prior context is irrelevant.
+When every plan is saved, reply with one line per plan (order, kind, title, the orders it depends on), then the work you left out and why. End by naming claude-kit notes, a terminal command, to read the plans and /small-plans build to have small models build them, and suggest a new session only when prior context is irrelevant.
 
 ## Build the plans
 

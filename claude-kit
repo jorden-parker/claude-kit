@@ -4,7 +4,10 @@ set -euo pipefail
 usage="Usage: claude-kit <command>
   update                              pull this checkout, update every installed claude-kit plugin, sync the other tools
   profile coding|ui|planning|notes    turn plugins on or off for the project in the current folder (aliases: code, web)
-  doctor                              compare each plugin's checkout version with the installed one"
+  doctor                              compare each plugin's checkout version with the installed one
+  notes [section]                     open the saved notes in the browser
+  agent-models [-list]                pick the model each of this repo's subagents runs on
+  ledger [report options]             show the token ledger; ledger verify, analyze, diagnose and rescan too"
 
 RETIRED_PLUGINS=(
   ledger-tune:harness guards:harness token-ledger:harness adhd-style:harness
@@ -25,6 +28,12 @@ fail() {
 repository_root="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 link_directory="${CLAUDE_KIT_LINK_DIR:-$HOME/.local/bin}"
 failed_steps=()
+
+case "${1:-}" in
+  notes) shift; exec "$repository_root/notes-viewer/claude-notes" "$@" ;;
+  agent-models) shift; exec "$repository_root/agent-models/claude-agent-models" "$@" ;;
+  ledger) shift; exec "$repository_root/plugins/harness/bin/claude-ledger" "$@" ;;
+esac
 
 command -v jq >/dev/null || fail "claude-kit needs jq: brew install jq"
 
@@ -245,15 +254,13 @@ if [ "${#updated_items[@]}" -gt 0 ]; then
 fi
 
 mkdir -p "$link_directory"
-link_command "$repository_root/notes-viewer/claude-notes"
-link_command "$repository_root/agent-models/claude-agent-models"
-link_command "$repository_root/plugins/harness/bin/claude-ledger"
 link_command "$repository_root/claude-kit"
-for retired_command in claude-kit-update claude-kit-doctor; do
+for retired_command in claude-kit-update claude-kit-doctor claude-notes claude-agent-models claude-ledger; do
   retired_link="$link_directory/$retired_command"
   if [ -L "$retired_link" ] && [[ "$(readlink "$retired_link")" == "$repository_root"/* ]]; then
     rm "$retired_link"
-    echo "Removed $retired_link: use claude-kit ${retired_command#claude-kit-} instead"
+    new_command="${retired_command#claude-kit-}"
+    echo "Removed $retired_link: use claude-kit ${new_command#claude-} instead"
   fi
 done
 

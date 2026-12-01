@@ -417,7 +417,7 @@ test("/project-note asks Claude to write a note on the topic", async ($, on) => 
   expect(submittedPrompts[0]).toContain("why the cache is stale");
 });
 
-test("/project-notes without organise points to the claude-notes terminal command", async ($, on) => {
+test("/project-notes without organise points to the claude-kit notes terminal command", async ($, on) => {
   const { reply, commands, submittedPrompts } = await runCommand(
     $,
     on,
@@ -426,7 +426,7 @@ test("/project-notes without organise points to the claude-notes terminal comman
   );
 
   expect(commands).toHaveLength(0);
-  expect(reply.text).toContain("claude-notes");
+  expect(reply.text).toContain("claude-kit notes");
   expect(submittedPrompts).toHaveLength(0);
 });
 

@@ -356,7 +356,7 @@ const buildAuditActionInstruction = (report: string) =>
   `Here is the note-folder audit report from ${QUALIFIED_AUDIT_TOOL_NAME}. Show the user this report. For each misplaced folder, call ${QUALIFIED_MOVE_TOOL_NAME} with its store, from and to. For each folder with no repository found, ask the user which repository it belongs to, or whether to leave it, and move it only on their answer. Reply with one line per move made.\n\n${report}`;
 
 const VIEWER_HINT =
-  "Run claude-notes in a terminal to browse every project note. /project-notes organise files existing session notes as project notes. /project-notes edit <change> has Claude change a saved note, handoff, plan or brainstorm. /project-notes audit moves notes saved under a worktree's name to the repository's name.";
+  "Run claude-kit notes in a terminal to browse every project note. /project-notes organise files existing session notes as project notes. /project-notes edit <change> has Claude change a saved note, handoff, plan or brainstorm. /project-notes audit moves notes saved under a worktree's name to the repository's name.";
 
 export async function startProjectNotesSession(engine: EngineInterface) {
   await engine.command.register({

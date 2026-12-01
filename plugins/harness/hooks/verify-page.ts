@@ -31,12 +31,12 @@ export function verifyPage(
     (value === undefined ? "Unknown" : value.toLocaleString("en-US")) +
     "</span></td>";
   let content =
-    '<p>No deployments recorded yet. Run <code>claude-ledger --fixed "description"</code> when a change reaches this machine.</p>';
+    '<p>No deployments recorded yet. Run <code>claude-kit ledger --fixed "description"</code> when a change reaches this machine.</p>';
   if (check) {
     const after = groupValues(check.after);
     const excluded = check.spanningSessions ?? 0;
     content =
-      '<section class="panel"><div class="panel-heading"><div><h2>Laptop check-in</h2><p>On your personal laptop, open <code>claude-ledger</code>, choose <b>Record work results</b> and select these codes.</p></div></div><div class="table-scroll"><table><caption class="sr-only">Work-machine readings · ' +
+      '<section class="panel"><div class="panel-heading"><div><h2>Laptop check-in</h2><p>On your personal laptop, open <code>claude-kit ledger</code>, choose <b>Record work results</b> and select these codes.</p></div></div><div class="table-scroll"><table><caption class="sr-only">Work-machine readings · ' +
       scale +
       "</caption><thead><tr><th>Measurement</th><th>Before<small>" +
       check.before.sessions +
@@ -237,7 +237,7 @@ async function refreshReadings() {
     }
     if (status.textContent !== "Live · updates every 2s") status.textContent = "Live · updates every 2s";
   } catch {
-    status.textContent = "Disconnected · showing last results; retrying automatically. Keep claude-ledger verify browser running.";
+    status.textContent = "Disconnected · showing last results; retrying automatically. Keep claude-kit ledger verify browser running.";
   } finally { refreshing=false; scheduled=setTimeout(refreshReadings, 2000); }
 }
 if (typeof EventSource !== "undefined" && document.querySelector(".usage")) {

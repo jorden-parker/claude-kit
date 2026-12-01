@@ -1011,7 +1011,7 @@ test("/small-plans build runs the only set without asking", async ($, on) => {
   expect(submittedPrompts[0]).toContain(STATUS_TOOL);
 });
 
-test("/small-plans build has a reviewer agent review each plan and send fixes to a new implementer", async ($, on) => {
+test("/small-plans build has a reviewer agent review each plan and the session fix a failed review itself", async ($, on) => {
   const { submittedPrompts } = await runCommand($, on, "build", {
     [STANDALONE_SET_PLAN]: "status: pending",
   });
@@ -1020,11 +1020,16 @@ test("/small-plans build has a reviewer agent review each plan and send fixes to
     "Start the small-plans:small-plan-reviewer agent with the two lines"
   );
   expect(submittedPrompts[0]).toContain(
-    "start a new small-plans:small-plan-implementer agent with the two lines, then a line `Fix: <findings path>`, and go again from step 3"
+    "On FAIL, fix it yourself: read the findings file and the plan, make the fixes in the worktree"
   );
-  expect(submittedPrompts[0]).toContain("at most 3 fix rounds");
+  expect(submittedPrompts[0]).toContain("go to step 5 without a second review");
   expect(submittedPrompts[0]).toContain(
-    "find the root cause: for this step only, read the plan and its report or findings file"
+    "Never send review findings to an implementer"
+  );
+  expect(submittedPrompts[0]).not.toContain("Fix: <findings path>");
+  expect(submittedPrompts[0]).not.toContain("fix rounds");
+  expect(submittedPrompts[0]).toContain(
+    "or a guard still fails after 3 rounds, find the root cause: read the plan and its report file"
   );
   expect(submittedPrompts[0]).toContain(
     "only when the fix needs something only the user can give"
@@ -1102,7 +1107,7 @@ test("/small-plans build finishes each plan with the finish tool, only after the
     "It commits everything changed in the worktree with that subject alone, pushes the branch, removes the worktree, which keeps the branch, and marks the plan done."
   );
   expect(submittedPrompts[0]).toContain(
-    "Never call it before the reviewer answers PASS."
+    "Never call it before the reviewer answers PASS or you have fixed its findings in step 6."
   );
 });
 

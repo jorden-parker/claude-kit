@@ -18,6 +18,7 @@ import { decide as bashTrim, pruneSavedOutputs } from "./bash-trim.ts";
 import { decide as handbackTrim } from "./handback-trim.ts";
 import { decide as readGuard } from "./read-guard.ts";
 import { decideFromTranscript as selfCheck } from "./self-check.ts";
+import { decideUncheckedFromTranscript as uncheckedGuard } from "./unchecked-guard.ts";
 import type { HookEvent, HookResult, SavedOutput } from "./types.ts";
 
 const MAX_LOG_BYTES = 5_000_000;
@@ -34,6 +35,7 @@ const HOOKS: Record<string, (event: HookEvent) => HookResult> = {
   "handback-trim": handbackTrim,
   "read-guard": readGuard,
   "self-check": selfCheck,
+  "unchecked-guard": uncheckedGuard,
 };
 
 export function hookLogPath(userHome: string): string {

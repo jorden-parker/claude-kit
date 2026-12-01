@@ -16,6 +16,14 @@ check. Each hook is a pure `decide(event)` function in `hooks/`, run through
   Next.js denies the commit while a running dev server reports compilation
   errors. Opt out with
   `GUARDS_COMMIT_GUARD=0`.
+- **commit-message-guard** (PreToolUse, Bash): denies a `git commit` whose
+  message is not one lower-case subject line. It denies a subject with a
+  title-cased word ("Fix", "Claude") and names the words, and it denies a
+  description: any line after the subject, or a second `-m`. Identifiers and
+  acronyms such as `decideFromReply`, `HookEvent` and `README.md` pass, and so
+  does a trailer such as `Co-Authored-By`. It reads the message from `-m` and
+  `--message` only, so a message from a file (`-F`) is not checked. Opt out
+  with `GUARDS_COMMIT_MESSAGE_GUARD=0`.
 - **read-guard** (PreToolUse, Read): caps a Read of a text file over 150 lines
   at `limit: 150`, keeping the `offset`, and tells Claude the file's length so
   it can read on. Denies a text file over 5 MB unless `limit` is 300 or less.

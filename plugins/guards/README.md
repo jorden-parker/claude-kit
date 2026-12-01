@@ -17,8 +17,12 @@ check. Each hook is a pure `decide(event)` function in `hooks/`, run through
   errors. Opt out with
   `GUARDS_COMMIT_GUARD=0`.
 - **commit-message-guard** (PreToolUse, Bash): denies a `git commit` whose
-  message is not one lower-case subject line. It denies a subject with a
-  title-cased word ("Fix", "Claude") and names the words, and it denies a
+  message is not one lower-case conventional commit subject line, such as
+  `fix(guards): deny a bare subject`. The subject starts with a type (`build`,
+  `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`
+  or `test`), an optional scope in brackets, an optional `!`, then a colon and
+  a space. It also denies a subject with a title-cased word ("Fix", "Claude")
+  and names the words, and it denies a
   description: any line after the subject, or a second `-m`. Identifiers and
   acronyms such as `decideFromReply`, `HookEvent` and `README.md` pass, and so
   does a trailer such as `Co-Authored-By`. It reads the message from `-m` and

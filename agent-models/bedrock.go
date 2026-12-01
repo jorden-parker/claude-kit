@@ -26,6 +26,11 @@ func runAws(environment map[string]string, arguments ...string) ([]byte, error) 
 	return output, err
 }
 
+func isSupportedBedrockModel(text string) bool {
+	lowered := strings.ToLower(text)
+	return strings.Contains(lowered, "anthropic") || strings.Contains(lowered, "openai")
+}
+
 func parseInferenceProfiles(data []byte, identifierField string) ([]string, error) {
 	var parsed struct {
 		Summaries []map[string]any `json:"inferenceProfileSummaries"`
@@ -39,14 +44,14 @@ func parseInferenceProfiles(data []byte, identifierField string) ([]string, erro
 		if identifier == "" {
 			continue
 		}
-		mentionsAnthropic := strings.Contains(identifier, "anthropic")
+		isSupported := isSupportedBedrockModel(identifier)
 		models, _ := summary["models"].([]any)
 		for _, model := range models {
 			entry, _ := model.(map[string]any)
 			arn, _ := entry["modelArn"].(string)
-			mentionsAnthropic = mentionsAnthropic || strings.Contains(arn, "anthropic")
+			isSupported = isSupported || isSupportedBedrockModel(arn)
 		}
-		if mentionsAnthropic {
+		if isSupported {
 			identifiers = append(identifiers, identifier)
 		}
 	}
@@ -90,5 +95,6 @@ func discoverBedrock(run CommandRunner, environment map[string]string) ([]string
 	collect(profiles("inferenceProfileId"), "bedrock", "list-inference-profiles", "--type-equals", "SYSTEM_DEFINED", "--output", "json")
 	collect(profiles("inferenceProfileArn"), "bedrock", "list-inference-profiles", "--type-equals", "APPLICATION", "--output", "json")
 	collect(parseFoundationModels, "bedrock", "list-foundation-models", "--by-provider", "anthropic", "--output", "json")
+	collect(parseFoundationModels, "bedrock", "list-foundation-models", "--by-provider", "openai", "--output", "json")
 	return models, errors.Join(failures...)
 }

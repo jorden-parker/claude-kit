@@ -400,6 +400,8 @@ const buildFailureResult = (text: string) => ({
   exitCode: FAILURE_EXIT_CODE,
 });
 
+const CLOUD_FALLBACK_MODEL = "sonnet";
+
 const rewriteInTheCloud = async (
   engine: EngineInterface,
   optimizerModel: string,
@@ -417,11 +419,12 @@ const rewriteInTheCloud = async (
   let reply = await completeWithBackoff(engine, () =>
     rewriteOnce(optimizerModel)
   );
-  if (!reply.isAnswered && reply.reason === "api-error") {
-    const sessionModel = await engine.session.model();
-    if (sessionModel !== optimizerModel) {
-      reply = await rewriteOnce(sessionModel);
-    }
+  if (
+    !reply.isAnswered &&
+    reply.reason === "api-error" &&
+    optimizerModel !== CLOUD_FALLBACK_MODEL
+  ) {
+    reply = await rewriteOnce(CLOUD_FALLBACK_MODEL);
   }
   return reply.isAnswered
     ? { isAnswered: true, text: reply.text }
@@ -521,6 +524,10 @@ export const register: Register = (on, options) => {
   let pendingAttachedImageList: string | undefined;
   let awaitedRewrite: AwaitedRewrite | undefined;
   let rewriteAgentId: string | undefined;
+
+  on("agent.offer", async (_, e, next) =>
+    e.agent === REWRITE_AGENT_TYPE ? { isOffered: false } : next(e)
+  );
 
   on("session.start", async ($, e, next) => {
     await $.command.register({

@@ -460,7 +460,7 @@ test("the real guards bash-guard hook denies an unbounded find through the bridg
   const previousHome = process.env.HOME;
   process.env.HOME = fakeHome;
   try {
-    const { handlers } = loadHandlers(join(REPOSITORY_ROOT, "plugins", "guards"));
+    const { handlers } = loadHandlers(join(REPOSITORY_ROOT, "plugins", "harness"));
     expect(
       await handlers.get("tool_call")!(
         toolCall("bash", { command: "find . -name '*.ts'" }),
@@ -480,7 +480,7 @@ test("the real guards bash-trim hook shortens a long bash result through the bri
   const previousHome = process.env.HOME;
   process.env.HOME = fakeHome;
   try {
-    const { handlers } = loadHandlers(join(REPOSITORY_ROOT, "plugins", "guards"));
+    const { handlers } = loadHandlers(join(REPOSITORY_ROOT, "plugins", "harness"));
     const longOutput = Array.from({ length: 300 }, (_, index) => `line ${index + 1}`).join("\n");
     const result = await handlers.get("tool_result")!(
       toolResult("bash", { command: "seq 300" }, longOutput),

@@ -93,7 +93,14 @@ Rules for every comment:
 - For a concrete replacement of the commented lines, put a GitHub suggestion block in the discussion: a code fence whose language is `suggestion`.
 - Write to the author as a colleague: say "we" and "this", not "you".
 
-How every comment reads. The format above does not change: the label, the decorations, the subject and the discussion stay as they are. These rules are for the words in the subject, the discussion and the summary. The author must understand each comment fully on the first read, with no other file open. Write it the way you would say it to a colleague across the desk: everyday words and whole sentences. Keep sentences short, with one idea in each. Use the active voice and name who or what acts: "`parseToken` throws", not "an exception may be thrown". Say the concrete thing: what happens, on which input, and what the user or the caller then sees. Never "this may cause issues". Pick the simplest word that is right: "use", not "utilize"; "so", not "consequently"; "about", not "with regard to". Use a technical term only when the author needs it; when it is not a name from the code or the project's docs, say what it means in a few words. Leave nothing to decode: no arrows, no "w/", no dropped words, and no abbreviation the code does not use. Give the reason in plain words, so the author sees why it matters and not only what to change. Cut filler and stiff phrases: "it should be noted that", "consider leveraging", "in order to". Say how sure you are once, not in every sentence. Be kind and direct: no sarcasm, and no "just", "simply" or "obviously", which make a hard thing sound easy. Before the page opens, read each comment once as the author would, knowing nothing of your review, and rewrite any sentence that needs a second read.
+Wording for `subject`, `discussion`, and `summary` (format unchanged):
+
+- Understandable on first read with no other file open; re-read cold as the author and fix any sentence needing a second read.
+- Short, whole sentences (one idea each), plain words ("use", not "utilize"), active voice naming the actor (`parseToken` throws).
+- Concrete: state the input, what happens, what the user or caller sees, and why it matters—never "this may cause issues".
+- Nothing to decode: no arrows, `w/`, dropped words, novel abbreviations, or undefined jargon outside code/docs.
+- No filler ("it should be noted that", "in order to"); state uncertainty once.
+- Kind and direct: no sarcasm, and no "just", "simply", or "obviously".
 
 ```text
 issue (blocking): Insufficient null handling in the token parsing logic may lead to runtime exceptions.

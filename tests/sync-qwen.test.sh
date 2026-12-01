@@ -7,7 +7,7 @@ sandbox="$(mktemp -d)"
 trap 'rm -rf "$sandbox"' EXIT
 failures=0
 
-mkdir -p "$sandbox/bin" "$sandbox/qwen-home/extensions/adhd-style" "$sandbox/qwen-home/extensions/tdd"
+mkdir -p "$sandbox/bin" "$sandbox/qwen-home/extensions/verify" "$sandbox/qwen-home/extensions/adhd-style"
 cat > "$sandbox/bin/qwen" <<'FAKE'
 printf '%s\n' "$*" >> "$FAKE_QWEN_LOG"
 if [ "$2" = "install" ]; then
@@ -48,17 +48,17 @@ output_has() { grep -qF -- "$1" <<<"$output"; }
 output_lacks_partial_or_skipped() { ! grep -qE ': (partial|skipped)' <<<"$output"; }
 
 expect "sync exits 0" test "$sync_status" -eq 0
-expect "hook-only plugin is installed with consent" log_has "extensions install $sandbox/qwen-home/claude-kit/tdd --consent"
-expect "already installed plugin is uninstalled before reinstalling" log_has "extensions uninstall tdd"
-expect "hook-only plugin keeps its hooks.json" log_has "tdd has-hooks-json"
+expect "hook-only plugin is installed with consent" log_has "extensions install $sandbox/qwen-home/claude-kit/verify --consent"
+expect "already installed plugin is uninstalled before reinstalling" log_has "extensions uninstall verify"
+expect "hook-only plugin keeps its hooks.json" log_has "verify has-hooks-json"
 expect "node_modules are not copied" log_lacks "has-node-modules"
-expect "module plugin with skills is installed" log_has "extensions install $sandbox/qwen-home/claude-kit/brainstorm --consent"
-expect "module hooks.json is stripped" log_lacks "brainstorm has-hooks-json"
-expect "brainstorm ships its slash command" log_has "brainstorm has-command brainstorm.md"
-expect "handoff ships its slash command" log_has "handoff has-command handoff.md"
+expect "module plugin with skills is installed" log_has "extensions install $sandbox/qwen-home/claude-kit/planner --consent"
+expect "module hooks.json is stripped" log_lacks "planner has-hooks-json"
+expect "planner ships its small-plans slash command" log_has "planner has-command small-plans.md"
+expect "memory ships its handoff slash command" log_has "memory has-command handoff.md"
 expect "prompt-optimizer ships its slash command" log_has "prompt-optimizer has-command optimize.md"
 expect "the portable-commands folder is turned into commands" log_lacks "has-portable-commands-folder"
-for module_plugin in brainstorm ui-design draft-pr handoff small-plans project-notes; do
+for module_plugin in planner ui-design draft-pr memory; do
   expect "$module_plugin ships an MCP server" log_has "$module_plugin has-mcp-server"
   expect "$module_plugin declares its MCP server" log_has "$module_plugin has-mcp-json"
   expect "$module_plugin is reported as running through its MCP server" output_has "$module_plugin: installed. Its tools and slash commands run through an MCP server"
@@ -66,10 +66,8 @@ done
 expect "a prompt-only plugin ships no MCP server" log_lacks "prompt-optimizer has-mcp"
 expect "a prompt-only plugin says its commands run as prompts" output_has "prompt-optimizer: installed. Its slash commands run as prompts"
 expect "no plugin is reported as partial or skipped" output_lacks_partial_or_skipped
-expect "stale install of a plugin with nothing to load is removed" log_has "extensions uninstall adhd-style"
 expect "output style is copied" test -f "$sandbox/qwen-home/output-styles/adhd.md"
-expect "output-style-only plugin is not installed as an extension" log_lacks "claude-kit/adhd-style"
-expect "output style is reported" output_has "adhd-style: output style"
-expect "transcript-based gates are flagged" output_has "tdd: installed"
+expect "output style is reported" output_has "harness: output style"
+expect "transcript-based gates are flagged" output_has "verify: installed"
 
 [ "$failures" -eq 0 ] || exit 1

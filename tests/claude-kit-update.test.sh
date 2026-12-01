@@ -16,15 +16,18 @@ echo "$*" >> "$CLAUDE_CALLS"
 case "$*" in
   "plugin marketplace list --json") cat "$MARKETPLACES_JSON" ;;
   "plugin list --available --json") cat "$PLUGINS_JSON" ;;
-  "plugin install token-ledger@claude-kit --scope user") [ -z "${INSTALL_FAILS:-}" ] || exit 1 ;;
+  "plugin install harness@claude-kit --scope user") [ -z "${INSTALL_FAILS:-}" ] || exit 1 ;;
+  "plugin install verify@claude-kit --scope user") [ -z "${INSTALL_FAILS:-}" ] || exit 1 ;;
+  "plugin install memory@claude-kit --scope user") [ -z "${INSTALL_FAILS:-}" ] || exit 1 ;;
+  "plugin install planner@claude-kit --scope user") [ -z "${INSTALL_FAILS:-}" ] || exit 1 ;;
   "plugin update broken@claude-kit --scope user") exit 1 ;;
-  "plugin update guards@claude-kit --scope user")
-    if [ -n "${GUARDS_UP_TO_DATE:-}" ]; then
-      echo 'Plugin "guards" is already at the latest version.'
+  "plugin update harness@claude-kit --scope user")
+    if [ -n "${HARNESS_UP_TO_DATE:-}" ]; then
+      echo 'Plugin "harness" is already at the latest version.'
     else
-      echo 'Plugin "guards" updated from 0.8.0 to 0.11.1 for scope user. Restart to apply changes.'
+      echo 'Plugin "harness" updated from 0.1.0 to 0.2.0 for scope user. Restart to apply changes.'
     fi ;;
-  "plugin update handoff@claude-kit --scope user"|"plugin update ponytail@ponytail --scope user")
+  "plugin update memory@claude-kit --scope user"|"plugin update ponytail@ponytail --scope user")
     echo "Plugin is already at the latest version." ;;
 esac
 exit 0
@@ -62,9 +65,9 @@ system_path="$sandbox/tools:/usr/bin:/bin"
 cat > "$sandbox/plugins.json" <<'JSON'
 {
   "installed": [
-    {"id": "handoff@claude-kit", "scope": "user"},
+    {"id": "memory@claude-kit", "scope": "user"},
     {"id": "ponytail@ponytail", "scope": "user"},
-    {"id": "guards@claude-kit", "scope": "user"}
+    {"id": "harness@claude-kit", "scope": "user"}
   ],
   "available": [
     {"pluginId": "draft-pr@claude-kit", "marketplaceName": "claude-kit"},
@@ -117,7 +120,7 @@ expect "a missing claude-kit marketplace is added from this checkout" called "pl
 expect "the claude-kit marketplace is updated after the add" \
   calls_in_order "plugin marketplace add $repository_root" "plugin marketplace update claude-kit"
 expect "plugins are updated after the marketplaces" \
-  calls_in_order "plugin marketplace update claude-kit" "plugin update handoff@claude-kit --scope user"
+  calls_in_order "plugin marketplace update claude-kit" "plugin update memory@claude-kit --scope user"
 expect "other marketplaces are not updated" not_called_exactly "plugin marketplace update"
 expect "installed plugins of other marketplaces are not updated" not_called "plugin update ponytail@ponytail"
 expect "an available claude-kit plugin that is not installed is not updated" not_called "plugin update new-plugin@claude-kit"
@@ -125,7 +128,7 @@ expect "an available claude-kit plugin that is not installed is never installed"
 expect "an available plugin of another marketplace is not installed" not_called "plugin install other@claude-plugins-official"
 expect "claude-notes is linked onto the PATH folder" links_to claude-notes "$repository_root/notes-viewer/claude-notes"
 expect "claude-agent-models is linked onto the PATH folder" links_to claude-agent-models "$repository_root/agent-models/claude-agent-models"
-expect "claude-ledger is linked onto the PATH folder" links_to claude-ledger "$repository_root/plugins/token-ledger/bin/claude-ledger"
+expect "claude-ledger is linked onto the PATH folder" links_to claude-ledger "$repository_root/plugins/harness/bin/claude-ledger"
 expect "claude-kit-update is linked onto the PATH folder" links_to claude-kit-update "$repository_root/claude-kit-update"
 expect "claude-kit-doctor is linked onto the PATH folder" links_to claude-kit-doctor "$repository_root/claude-kit-doctor"
 
@@ -141,27 +144,27 @@ output="$(run_update)"
 expect "a file of the user's own at a link path is left alone" grep -qx "my own script" "$link_directory/claude-notes"
 expect "a file left alone is reported" grep -qF "$link_directory/claude-notes" <<<"$output"
 
-sed -i.bak 's/"handoff@claude-kit"/"broken@claude-kit"/' "$sandbox/plugins.json"
+sed -i.bak 's/"memory@claude-kit"/"broken@claude-kit"/' "$sandbox/plugins.json"
 output="$(run_update)"
 status=$?
 expect "a failed plugin update exits 1" [ "$status" -eq 1 ]
-expect "the other plugins are still updated after a failure" called "plugin update guards@claude-kit --scope user"
+expect "the other plugins are still updated after a failure" called "plugin update harness@claude-kit --scope user"
 expect "the failed plugin is named" grep -qF "broken@claude-kit" <<<"$output"
 
-sed -i.bak 's/"broken@claude-kit"/"handoff@claude-kit"/' "$sandbox/plugins.json"
+sed -i.bak 's/"broken@claude-kit"/"memory@claude-kit"/' "$sandbox/plugins.json"
 output="$(GIT_PULL_FAILS=1 run_update)"
 status=$?
 expect "a failed pull exits 1" [ "$status" -eq 1 ]
-expect "the plugins are still updated after a failed pull" called "plugin update handoff@claude-kit --scope user"
+expect "the plugins are still updated after a failed pull" called "plugin update memory@claude-kit --scope user"
 expect "the failed pull is named" grep -qF "Failed: pull $repository_root" <<<"$output"
 
 output="$(run_update)"
 status=$?
 expect "an updated plugin exits 0" [ "$status" -eq 0 ]
 expect "an updated plugin is recorded as a fix once" [ "$(grep -c '' "$ledger_calls")" -eq 1 ]
-expect "the fix names the update from and to versions" grep -qF -- "--fixed claude-kit-update: guards 0.8.0 to 0.11.1" "$ledger_calls"
-expect "the output names the updated plugin and its versions" grep -qxF "Updated guards from 0.8.0 to 0.11.1" <<<"$output"
-expect "the output leaves out plugins that were not updated" [ -z "$(grep -F handoff <<<"$output")" ]
+expect "the fix names the update from and to versions" grep -qF -- "--fixed claude-kit-update: harness 0.1.0 to 0.2.0" "$ledger_calls"
+expect "the output names the updated plugin and its versions" grep -qxF "Updated harness from 0.1.0 to 0.2.0" <<<"$output"
+expect "the output leaves out plugins that were not updated" [ -z "$(grep -F memory <<<"$output")" ]
 expect "the output leaves out the per-plugin progress lines" [ -z "$(grep -E '^Updating .+@' <<<"$output")" ]
 
 output="$(LEDGER_FAILS=1 run_update)"
@@ -169,7 +172,7 @@ status=$?
 expect "a failed fix record exits 1" [ "$status" -eq 1 ]
 expect "a failed fix record is named" grep -qF "Failed: record the update" <<<"$output"
 
-output="$(GUARDS_UP_TO_DATE=1 run_update)"
+output="$(HARNESS_UP_TO_DATE=1 run_update)"
 status=$?
 expect "a run with no plugin update exits 0" [ "$status" -eq 0 ]
 expect "a run with no plugin update records no fix" [ ! -s "$ledger_calls" ]
@@ -177,26 +180,23 @@ expect "a run with no plugin update records no fix" [ ! -s "$ledger_calls" ]
 cat > "$sandbox/plugins.json" <<'JSON'
 {
   "installed": [
-    {"id": "guards@claude-kit", "scope": "user"},
-    {"id": "tdd@claude-kit", "scope": "user"}
+    {"id": "harness@claude-kit", "scope": "user"},
+    {"id": "verify@claude-kit", "scope": "user"}
   ],
   "available": [
-    {"pluginId": "code-style@claude-kit", "marketplaceName": "claude-kit"},
-    {"pluginId": "tdd@claude-kit", "marketplaceName": "claude-kit"},
-    {"pluginId": "quality-gates@claude-kit", "marketplaceName": "claude-kit"},
-    {"pluginId": "guards@claude-kit", "marketplaceName": "claude-kit"}
+    {"pluginId": "verify@claude-kit", "marketplaceName": "claude-kit"},
+    {"pluginId": "harness@claude-kit", "marketplaceName": "claude-kit"},
+    {"pluginId": "planner@claude-kit", "marketplaceName": "claude-kit"}
   ]
 }
 JSON
 output="$(run_update)"
 status=$?
-expect "the claude-kit plugins claude-lite reads are updated only when installed" [ "$status" -eq 0 ]
-expect "claude-lite's installed guards plugin is updated" called "plugin update guards@claude-kit --scope user"
-expect "claude-lite's installed tdd plugin is updated" called "plugin update tdd@claude-kit --scope user"
-expect "claude-lite's uninstalled code-style plugin is not updated" not_called "plugin update code-style@claude-kit"
-expect "claude-lite's uninstalled quality-gates plugin is not updated" not_called "plugin update quality-gates@claude-kit"
-expect "claude-lite's uninstalled code-style plugin is not installed" not_called "plugin install code-style@claude-kit"
-expect "claude-lite's uninstalled quality-gates plugin is not installed" not_called "plugin install quality-gates@claude-kit"
+expect "installed plugins are updated only when installed" [ "$status" -eq 0 ]
+expect "installed harness plugin is updated" called "plugin update harness@claude-kit --scope user"
+expect "installed verify plugin is updated" called "plugin update verify@claude-kit --scope user"
+expect "uninstalled planner plugin is not updated" not_called "plugin update planner@claude-kit"
+expect "uninstalled planner plugin is not installed" not_called "plugin install planner@claude-kit"
 
 run_profile() {
   local project_folder="$1" profile_name="$2"
@@ -210,36 +210,40 @@ plugin_setting() {
 
 project="$sandbox/project"
 mkdir -p "$project/.claude"
-echo '{"permissions": {"allow": ["Bash(ls:*)"]}, "enabledPlugins": {"handoff@claude-kit": true}}' \
+echo '{"permissions": {"allow": ["Bash(ls:*)"]}, "enabledPlugins": {"memory@claude-kit": true, "guards@claude-kit": true}}' \
   > "$project/.claude/settings.local.json"
 
 output="$(run_profile "$project" notes)"
 status=$?
 expect "the notes profile exits 0" [ "$status" -eq 0 ]
-expect "notes turns the code plugins off" [ "$(plugin_setting "$project" tdd@claude-kit)" = false ]
+expect "notes turns the code plugins off" [ "$(plugin_setting "$project" verify@claude-kit)" = false ]
+expect "notes turns draft-pr off" [ "$(plugin_setting "$project" draft-pr@claude-kit)" = false ]
+expect "notes removes retired plugin keys" [ "$(plugin_setting "$project" guards@claude-kit)" = null ]
 expect "notes turns the web plugins off" [ "$(plugin_setting "$project" vercel@claude-plugins-official)" = false ]
-expect "a profile keeps the other plugin settings" [ "$(plugin_setting "$project" handoff@claude-kit)" = true ]
+expect "a profile keeps the other plugin settings" [ "$(plugin_setting "$project" memory@claude-kit)" = true ]
 expect "a profile keeps the other settings" [ "$(jq -r '.permissions.allow[0]' "$project/.claude/settings.local.json")" = "Bash(ls:*)" ]
 expect "a profile pulls and updates nothing" [ ! -s "$claude_calls" ]
 expect "a profile says where it wrote" grep -qF "$project/.claude/settings.local.json" <<<"$output"
 
 run_profile "$project" code >/dev/null
-expect "code turns the code plugins on" [ "$(plugin_setting "$project" code-style@claude-kit)" = true ]
+expect "code turns the code plugins on" [ "$(plugin_setting "$project" verify@claude-kit)" = true ]
+expect "code turns draft-pr on" [ "$(plugin_setting "$project" draft-pr@claude-kit)" = true ]
 expect "code turns the web plugins off" [ "$(plugin_setting "$project" ui-design@claude-kit)" = false ]
 
 fresh_project="$sandbox/fresh-project"
 mkdir -p "$fresh_project"
 run_profile "$fresh_project" web >/dev/null
-expect "web turns the code plugins on in a project with no settings" [ "$(plugin_setting "$fresh_project" quality-gates@claude-kit)" = true ]
+expect "web turns the code plugins on in a project with no settings" [ "$(plugin_setting "$fresh_project" verify@claude-kit)" = true ]
 expect "web turns the web plugins on" [ "$(plugin_setting "$fresh_project" vercel@claude-plugins-official)" = true ]
 
 run_profile "$fresh_project" planning >/dev/null
-expect "planning enables brainstorm" [ "$(plugin_setting "$fresh_project" brainstorm@claude-kit)" = true ]
-expect "planning disables implementation gates" [ "$(plugin_setting "$fresh_project" tdd@claude-kit)" = false ]
+expect "planning enables planner" [ "$(plugin_setting "$fresh_project" planner@claude-kit)" = true ]
+expect "planning disables implementation gates" [ "$(plugin_setting "$fresh_project" verify@claude-kit)" = false ]
+expect "planning disables draft-pr" [ "$(plugin_setting "$fresh_project" draft-pr@claude-kit)" = false ]
 run_profile "$fresh_project" notes >/dev/null
-expect "notes disables planning plugins" [ "$(plugin_setting "$fresh_project" brainstorm@claude-kit)" = false ]
-expect "notes keeps accounting" [ "$(plugin_setting "$fresh_project" token-ledger@claude-kit)" = true ]
-expect "notes keeps guards" [ "$(plugin_setting "$fresh_project" guards@claude-kit)" = true ]
+expect "notes disables planning plugins" [ "$(plugin_setting "$fresh_project" planner@claude-kit)" = false ]
+expect "notes keeps harness" [ "$(plugin_setting "$fresh_project" harness@claude-kit)" = true ]
+expect "notes keeps memory" [ "$(plugin_setting "$fresh_project" memory@claude-kit)" = true ]
 
 output="$(run_profile "$fresh_project" games)"
 status=$?
@@ -375,18 +379,20 @@ HOME="$home_override" BRAINSTORM_DIR="$sandbox/work-brainstorm" run_update >/dev
 expect "BRAINSTORM_DIR set leaves the old brainstorm folder where it is" [ "$(cat "$home_override/.claude/brainstorm/alpha/set-one/01-step.md")" = kept ]
 expect "BRAINSTORM_DIR set creates no new brainstorm folder" [ ! -e "$home_override/.local/share/brainstorm" ]
 
-echo '{"installed":[{"id":"ledger-tune@claude-kit","scope":"user"}]}' > "$sandbox/plugins.json"
+echo '{"installed":[{"id":"guards@claude-kit","scope":"user"},{"id":"token-ledger@claude-kit","scope":"user"}]}' > "$sandbox/plugins.json"
 INSTALL_FAILS=1 run_update >/dev/null
-expect "failed collector install is reported" [ "$?" -eq 1 ]
-expect "failed install preserves the old plugin" not_called "plugin uninstall"
+expect "failed replacement install is reported" [ "$?" -eq 1 ]
+expect "failed install preserves the old plugins" not_called "plugin uninstall"
 run_update >/dev/null
-expect "retry installs collector before retiring old plugin" calls_in_order "plugin install token-ledger@claude-kit --scope user" "plugin uninstall ledger-tune@claude-kit --scope user"
-echo '{"installed":[{"id":"ledger-tune@claude-kit","scope":"user"},{"id":"token-ledger@claude-kit","scope":"user"}]}' > "$sandbox/plugins.json"
+expect "retry installs harness once before retiring old plugins" calls_in_order "plugin install harness@claude-kit --scope user" "plugin uninstall guards@claude-kit --scope user"
+expect "retry also retires token-ledger" called "plugin uninstall token-ledger@claude-kit --scope user"
+expect "harness is installed only once across multiple retired plugins" [ "$(grep -cxF "plugin install harness@claude-kit --scope user" "$claude_calls")" -eq 1 ]
+echo '{"installed":[{"id":"guards@claude-kit","scope":"user"},{"id":"harness@claude-kit","scope":"user"}]}' > "$sandbox/plugins.json"
 run_update >/dev/null
-expect "existing collector updates before retiring old plugin" calls_in_order "plugin update token-ledger@claude-kit --scope user" "plugin uninstall ledger-tune@claude-kit --scope user"
-expect "existing collector avoids reinstall" not_called "plugin install"
+expect "existing harness updates before retiring old plugin" calls_in_order "plugin update harness@claude-kit --scope user" "plugin uninstall guards@claude-kit --scope user"
+expect "existing harness avoids reinstall" not_called "plugin install"
 
-echo '{"installed":[{"id":"guards@claude-kit","scope":"user"}]}' > "$sandbox/plugins.json"
+echo '{"installed":[{"id":"harness@claude-kit","scope":"user"}]}' > "$sandbox/plugins.json"
 output="$(PATH="$sandbox/harnesses:$system_path" run_update)"
 status=$?
 expect "a run with two other harnesses exits 0" [ "$status" -eq 0 ]
@@ -395,7 +401,7 @@ expect "the plugins are synced into pi when pi is installed" called "sync-pi"
 expect "a harness that is not installed is not synced" not_called "sync-opencode"
 expect "a second harness that is not installed is not synced" not_called "sync-crush"
 expect "the harnesses are synced after the Claude Code plugins are updated" \
-  calls_in_order "plugin update guards@claude-kit --scope user" "sync-qwen"
+  calls_in_order "plugin update harness@claude-kit --scope user" "sync-qwen"
 expect "each synced harness is named" grep -qxF "Syncing the plugins into pi" <<<"$output"
 expect "the output of a sync that worked is left out" [ -z "$(grep -F "sync-pi output" <<<"$output")" ]
 

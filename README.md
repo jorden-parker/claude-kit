@@ -31,8 +31,8 @@ viewer and `/project-notes audit` still read the ones you have:
 | Brainstorm plans | `~/.local/share/brainstorm/<project>/plans/plan-YYYY-MM-DD-HHMM/` | `NN-<slug>/plan.md` |
 
 - `<project>` is the name of the folder that holds the repository, shared by its git worktrees, or the working folder's name outside git. A session in a Claude Code worktree that git no longer knows (`<repo>/.claude/worktrees/<name>`) still files under `<repo>`
-- Small plans used to live in `~/.claude/small-plans`; `claude-kit-update` moves that folder to `~/.local/share/small-plans` after its plugin updates, and leaves any project that already has a folder there in place.
-- Handoffs, project notes and brainstorm plans used to live under `~/.claude/` too; `claude-kit-update` moves `~/.claude/handoffs`, `~/.claude/project-notes` and `~/.claude/brainstorm` to `~/.local/share/` the same way, and skips a folder whose `HANDOFFS_DIR`, `PROJECT_NOTES_DIR` or `BRAINSTORM_DIR` is set.
+- Small plans used to live in `~/.claude/small-plans`; `claude-kit update` moves that folder to `~/.local/share/small-plans` after its plugin updates, and leaves any project that already has a folder there in place.
+- Handoffs, project notes and brainstorm plans used to live under `~/.claude/` too; `claude-kit update` moves `~/.claude/handoffs`, `~/.claude/project-notes` and `~/.claude/brainstorm` to `~/.local/share/` the same way, and skips a folder whose `HANDOFFS_DIR`, `PROJECT_NOTES_DIR` or `BRAINSTORM_DIR` is set.
 - `/project-notes audit` finds notes, handoffs, plans and brainstorms saved under a worktree's or other folder's name and moves them under the repository's name
 - A slug is the title in lowercase letters, digits and hyphens, 60 characters at most
 - Handoffs, project notes and small plans start with front matter: `title`, `project`, `created` (UTC), then the fields of their kind. The title is a short name of the work
@@ -85,26 +85,34 @@ claude-notes small-plans      # opens on one section: handoffs, project-notes, s
 
 ## Set up and update
 
-`claude-kit-update` sets up a machine and brings every installed claude-kit plugin up to date in one run. When retiring ledger-tune, it installs token-ledger in the same scope if needed. Otherwise, a new one is installed with `claude plugin install <plugin>@claude-kit --scope user`. Each plugin update is recorded as a fix, so `claude-ledger verify` can compare sessions before and after it. The first run, by its path, links it onto the PATH; after that `claude-kit-update` works from any terminal:
+`claude-kit` is one command with three subcommands:
 
 ```
-~/src/claude-kit/claude-kit-update
+claude-kit update                              # set up this machine and update everything
+claude-kit profile coding|ui|planning|notes    # pick the plugins for the project in the current folder
+claude-kit doctor                              # compare checkout and installed plugin versions
 ```
 
-1. Pulls this checkout (`git pull --ff-only`). When the pull changes `claude-kit-update` itself, the new script takes over the run
+`claude-kit update` sets up a machine and brings every installed claude-kit plugin up to date in one run. A plugin retired into another one (guards, tdd, handoff, brainstorm and the rest) is replaced by the plugin that took it over, in the same scope. A plugin that is not installed yet is installed with `claude plugin install <plugin>@claude-kit --scope user`. Each plugin update is recorded as a fix, so `claude-ledger verify` can compare sessions before and after it. The first run, by its path, links it onto the PATH; after that `claude-kit update` works from any terminal:
+
+```
+~/src/claude-kit/claude-kit update
+```
+
+1. Pulls this checkout (`git pull --ff-only`). When the pull changes `claude-kit` itself, the new script takes over the run
 2. Adds the claude-kit marketplace from this checkout if Claude Code does not have it yet
 3. Updates the claude-kit marketplace
 4. Updates every installed claude-kit plugin in its own scope
 5. Runs `./sync-qwen`, `./sync-pi`, `./sync-opencode`, `./sync-crush` and `./sync-codex`, each only when its tool (`qwen`, `pi`, `opencode`, `crush`, `codex`) is on the PATH. Each installs every plugin for your user. The tools it did not find are named in one line, so a missing sync shows. A checkout that still has a `.pi/settings.json` from the old project-level setup is reported as a failure, with the folder to delete
-6. Links `claude-notes`, `claude-agent-models`, `claude-ledger`, `claude-kit-update` and `claude-kit-doctor` into `~/.local/bin` (`CLAUDE_KIT_LINK_DIR` picks another folder); a real file already at that path is left alone
+6. Links `claude-notes`, `claude-agent-models`, `claude-ledger` and `claude-kit` into `~/.local/bin` (`CLAUDE_KIT_LINK_DIR` picks another folder); a real file already at that path is left alone. It removes the `claude-kit-update` and `claude-kit-doctor` links from before the rename
 
 It needs `git`, `claude` and `jq` on the PATH, plus `rsync`, `bun` and `node` when it syncs another tool. A failed pull, update or sync does not stop the others; the run ends by naming each failure and exits 1. A sync prints its output only when it fails. Start a new Claude Code session afterwards to load the updated plugins.
 
-`claude-kit-doctor` prints each claude-kit plugin's version in this checkout beside the version Claude Code has installed (from `~/.claude/plugins/installed_plugins.json`), marks each `ok`, `stale` or `not installed`, and exits 1 when any is stale.
+`claude-kit doctor` prints each claude-kit plugin's version in this checkout beside the version Claude Code has installed (from `claude plugin list --json`), marks each `ok`, `stale` or `not installed`, and exits 1 when any is stale.
 
 ### Plugin profiles
 
-Use `claude-kit-update profile coding|ui|planning|notes` in a project to load the plugins it needs. `code` aliases `coding`; `web` aliases `ui`.
+Use `claude-kit profile coding|ui|planning|notes` in a project to load the plugins it needs. `code` aliases `coding`; `web` aliases `ui`.
 
 - Every profile keeps `harness` and `memory`.
 - Coding adds `verify` and `draft-pr`.
@@ -256,7 +264,7 @@ instead of the user-level sync, never with it: pi loads both copies of a plugin,
 project's first, and then refuses the user's copy because its tools have the same
 names (`Tool "mcp__memory__run_handoff" conflicts with ...`). The project's copy,
 however old, is the one that runs. This repository no longer carries a
-`.pi/settings.json` for that reason; `claude-kit-update` keeps the user-level packages
+`.pi/settings.json` for that reason; `claude-kit update` keeps the user-level packages
 current. Run `./sync-pi --local` again after changing a plugin. pi
 asks you to trust the project before it loads them.
 
@@ -399,9 +407,10 @@ notes-viewer/                     claude-notes: the local web page for saved not
 agent-models/                     claude-agent-models: the terminal UI that picks each subagent's model (Go)
 design-studio/                    standalone tool: fresh mockups from a local Qwen model, with a live monitor page
 sync-qwen, sync-pi, sync-opencode, sync-crush, sync-codex   install the plugins into Qwen Code, pi, OpenCode, Crush and Codex
-claude-kit-update                 sets up the marketplace, updates every installed claude-kit plugin, syncs the other tools
-claude-kit-update profile <name>  turns plugins on or off for the project in the current folder
-claude-kit-doctor                 compares each plugin's checkout version with the installed one
+claude-kit update                 sets up the marketplace, updates every installed claude-kit plugin, syncs the other tools
+claude-kit profile <name>         turns plugins on or off for the project in the current folder
+claude-kit doctor                 compares each plugin's checkout version with the installed one
+claude-kit-update                 hands over to claude-kit update, for checkouts pulled from before the rename
 check                             runs every test suite; --staged runs only staged ones (the pre-commit hook); --changed-since <rev> runs only the ones changed since that commit (CI); fails when a plugin changed since origin/main without a version bump
 ```
 

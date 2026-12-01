@@ -119,8 +119,8 @@ run_script_test() {
   run_outside_the_commit_hook bash "$script_test"
 }
 
-run_script_test tests/claude-kit-update.test.sh claude-kit-update notes-viewer/claude-notes agent-models/claude-agent-models
-run_script_test tests/claude-kit-doctor.test.sh claude-kit-doctor
+run_script_test tests/claude-kit.test.sh claude-kit claude-kit-update notes-viewer/claude-notes agent-models/claude-agent-models
+run_script_test tests/claude-kit-doctor.test.sh claude-kit
 run_script_test tests/check.test.sh check
 
 echo "check: tests/repository.test.sh"

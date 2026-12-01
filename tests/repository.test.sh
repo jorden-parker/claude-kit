@@ -82,6 +82,6 @@ tracks_no_project_pi_settings() {
   [ -z "$(git -C "$repository_root" ls-files .pi)" ]
 }
 
-expect "the repository tracks no project-level pi settings, whose packages would clash with the ones claude-kit-update installs for the user" \
+expect "the repository tracks no project-level pi settings, whose packages would clash with the ones claude-kit update installs for the user" \
   tracks_no_project_pi_settings
 [ "$failures" -eq 0 ] || exit 1

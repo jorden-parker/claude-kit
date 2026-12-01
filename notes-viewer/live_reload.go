@@ -2,13 +2,14 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"time"
 )
 
-const liveReloadScript = `<script>new EventSource("/api/live-reload").onmessage = () => location.reload();</script>`
+const liveReloadScript = `<script>new EventSource("/api/live-reload").onmessage = (event) => { if (event.data !== "%d") location.reload(); };</script>`
 
 const pageCheckInterval = 200 * time.Millisecond
 
@@ -21,7 +22,8 @@ func readDevPage(sourceDirectory string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return bytes.Replace(page, []byte("</body>"), []byte(liveReloadScript+"</body>"), 1), nil
+	pageVersion := readPageModifiedTime(sourceDirectory).UnixNano()
+	return bytes.Replace(page, []byte("</body>"), []byte(fmt.Sprintf(liveReloadScript, pageVersion)+"</body>"), 1), nil
 }
 
 func readPageModifiedTime(sourceDirectory string) time.Time {
@@ -38,7 +40,12 @@ func streamPageChanges(sourceDirectory string, writer http.ResponseWriter, reque
 	writer.WriteHeader(http.StatusOK)
 	http.NewResponseController(writer).Flush()
 
+	sendPageVersion := func(modifiedTime time.Time) {
+		fmt.Fprintf(writer, "data: %d\n\n", modifiedTime.UnixNano())
+		http.NewResponseController(writer).Flush()
+	}
 	lastModifiedTime := readPageModifiedTime(sourceDirectory)
+	sendPageVersion(lastModifiedTime)
 	ticker := time.NewTicker(pageCheckInterval)
 	defer ticker.Stop()
 	for {
@@ -51,8 +58,7 @@ func streamPageChanges(sourceDirectory string, writer http.ResponseWriter, reque
 				continue
 			}
 			lastModifiedTime = modifiedTime
-			writer.Write([]byte("data: reload\n\n"))
-			http.NewResponseController(writer).Flush()
+			sendPageVersion(modifiedTime)
 		}
 	}
 }

@@ -436,6 +436,7 @@ func newViewerServer() http.Handler {
 				return
 			}
 			rewritePlanIndex(layout, filepath.Dir(notePath))
+			copyPlanStatusIntoRunIndex(layout, notePath, string(text))
 			writer.WriteHeader(http.StatusNoContent)
 			return
 		}

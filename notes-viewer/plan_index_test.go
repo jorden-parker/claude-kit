@@ -111,3 +111,24 @@ func TestASetIndexIsNeitherListedNorEditable(t *testing.T) {
 		t.Fatalf("delete status was %d", response.Code)
 	}
 }
+
+func TestSavingABrainstormPlanCopiesItsStatusIntoTheRunIndex(t *testing.T) {
+	seedNotes(t)
+	indexPath := "brainstorm/claude-kit/plans/plan-2026-11-16-1333/index.md"
+	otherRow := "| 2 | [Another plan](02-another-plan/plan.md) | pending | change | none | #2 |\n"
+	writeNoteFile(t, indexPath, "# Plans: Guard fixes\n\n| Order | Plan | Status | Kind | Depends on | Ideas |\n| ----- | ---- | ------ | ---- | ---------- | ----- |\n| 1 | [Let the guard see pipes](01-guard-pipe-stages/plan.md) | pending | change | none | #1 |\n"+otherRow)
+
+	planText := strings.Replace(validBrainstormPlan, "- Status: pending", "- Status: in-progress", 1)
+	response := sendNoteRequest(http.MethodPut, "/api/notes/brainstorm/claude-kit/plans/plan-2026-11-16-1333/01-guard-pipe-stages/plan.md", planText, "")
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("status was %d %s", response.Code, response.Body.String())
+	}
+
+	indexText, _ := readNoteFile(t, indexPath)
+	if !strings.Contains(indexText, "| 1 | [Let the guard see pipes](01-guard-pipe-stages/plan.md) | in-progress | change | none | #1 |\n") {
+		t.Errorf("the index row kept the old status:\n%s", indexText)
+	}
+	if !strings.Contains(indexText, otherRow) {
+		t.Errorf("another plan's row changed:\n%s", indexText)
+	}
+}

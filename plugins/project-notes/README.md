@@ -29,6 +29,8 @@ A `debugging` note must hold these six `## ` headings. The tool refuses a note t
 
 The ticket is a draft inside the note. The plugin never talks to Shortcut, and the tool tells Claude not to create the ticket or call a Shortcut tool.
 
+In every category, Claude is told to put each repository name, file name, path, command and other code or file reference in the body in backticks.
+
 Claude is told to load the `humanizer` skill before writing a debugging note and to write the prose by its rules. If Claude has not loaded that skill in the session, the first debugging note is refused once with that reminder; the next call saves. Where no `humanizer` skill is installed, Claude calls again unchanged.
 
 ## Transcript card

@@ -52,6 +52,8 @@ A plan is one change: one goal, at most 6 steps, few files. Its body has five `#
 4. `## Check`: a command in backticks and the output to expect
 5. `## Review`: the facts a reviewer confirms by reading the diff
 
+Claude is told to put every repository name, file name, path, command and other code or file reference in backticks.
+
 The tool refuses a plan, and names every problem at once, when:
 
 - a heading is missing, or `## Steps` has no numbered list or more than 6 steps

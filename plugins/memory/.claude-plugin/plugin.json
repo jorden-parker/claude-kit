@@ -1,0 +1,20 @@
+{
+  "name": "memory",
+  "version": "0.1.0",
+  "description": "Session memory and note management: /handoff records and resumes session recaps under ~/.local/share/handoffs/<project>/; /project-note and /project-notes write, organise, edit and audit categorised project notes under ~/.local/share/project-notes/<project>/<category>/; /tidy-notes reformats saved handoffs, project notes, small plans and brainstorms without changing their content.",
+  "userConfig": {
+    "writer": {
+      "type": "string",
+      "title": "Recap writer",
+      "description": "Who writes the recap. haiku (the default) asks Haiku in the background first and falls back to a Haiku subagent when the API refuses. subagent starts the Haiku subagent directly. conversation has the session's own model write the recap in one normal turn.",
+      "default": "haiku",
+      "options": ["haiku", "subagent", "conversation"]
+    },
+    "askInConversation": {
+      "type": "boolean",
+      "title": "Ask open questions first",
+      "description": "When enabled, the session's own model asks open questions in a short turn before the recap is written. Off by default to avoid an extra full-context turn.",
+      "default": false
+    }
+  }
+}

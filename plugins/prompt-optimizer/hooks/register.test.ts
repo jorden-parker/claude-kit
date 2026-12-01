@@ -309,6 +309,26 @@ test(
   }
 );
 
+test("agent.offer hides prompt-optimizer:rewriter and passes other agents through", async ($, on) => {
+  on("agent.offer", () => ({ isOffered: true }));
+
+  const rewriterOffer = await $.agent.offer({
+    agent: "prompt-optimizer:rewriter",
+    description: "Rewrites a draft prompt for /optimize.",
+    source: "plugin",
+    provider: { plugin: "prompt-optimizer", tier: "user" },
+  });
+  const otherOffer = await $.agent.offer({
+    agent: "Explore",
+    description: "Explores the codebase.",
+    source: "built-in",
+    provider: { plugin: "engine", tier: "core" },
+  });
+
+  expect(rewriterOffer).toEqual({ isOffered: false });
+  expect(otherOffer).toEqual({ isOffered: true });
+});
+
 test("the command registers with an argument hint and does not run mid-turn", async ($, on) => {
   const registeredCommands: { argumentHint?: string; immediate?: true }[] = [];
   on("command.register", (_, e) => {
@@ -412,16 +432,22 @@ const API_ERROR_REPLY = {
   usage: USAGE,
 } as const;
 
+const HAIKU_OPTIONS = { options: { model: "haiku" } };
+
 test(
-  "an API error on the configured model retries once on the session's model",
-  CLOUD_OPTIONS,
+  "an API error on a non-sonnet cloud model retries once on sonnet instead of the session model",
+  HAIKU_OPTIONS,
   async ($, on) => {
     on("clock.now", () => ({ value: 0 }));
     mock.env(on, {});
     const models: string[] = [];
+    let sessionModelLookups = 0;
     on("session.cwd", () => ({ value: "/repo" }));
     on("session.messages", () => ({ value: [] }));
-    on("session.model", () => ({ value: "claude-opus-5-5" }));
+    on("session.model", () => {
+      sessionModelLookups += 1;
+      return { value: "claude-opus-5-5" };
+    });
     on("model.complete", (_, e) => {
       models.push(e.model);
       return {
@@ -435,7 +461,8 @@ test(
 
     const reply = await $.command.run(optimize("fix bug"));
 
-    expect(models).toEqual(["sonnet", "claude-opus-5-5"]);
+    expect(models).toEqual(["haiku", "sonnet"]);
+    expect(sessionModelLookups).toBe(0);
     expect(reply.text).toBe(
       "Prompt filled into the composer. Edit it or press Enter."
     );
@@ -517,7 +544,7 @@ testWithEmptySession(
 
 test(
   "a call rate-limited on every model waits less than the hook's 10 second budget",
-  CLOUD_OPTIONS,
+  HAIKU_OPTIONS,
   async ($, on) => {
     on("clock.now", () => ({ value: 0 }));
     mock.env(on, {});
@@ -538,23 +565,27 @@ test(
     const reply = await $.command.run(optimize("fix bug"));
 
     expect(waits).toEqual([1000, 2000, 4000]);
-    expect(models).toEqual([
-      "sonnet",
-      "sonnet",
-      "sonnet",
-      "sonnet",
-      "claude-opus-5-5",
-    ]);
+    expect(models).toEqual(["haiku", "haiku", "haiku", "haiku", "sonnet"]);
     expect(reply.text).toBe(
       "Could not optimize the prompt (API error 429, rate_limit)."
     );
   }
 );
 
-testWithEmptySession(
-  "an API error is not retried when the session already runs the configured model",
+test(
+  "an API error on sonnet fails cleanly without falling back to the session model",
+  CLOUD_OPTIONS,
   async ($, on) => {
+    on("clock.now", () => ({ value: 0 }));
+    mock.env(on, {});
     const models: string[] = [];
+    let sessionModelLookups = 0;
+    on("session.cwd", () => ({ value: "/repo" }));
+    on("session.messages", () => ({ value: [] }));
+    on("session.model", () => {
+      sessionModelLookups += 1;
+      return { value: "claude-opus-5-5" };
+    });
     on("model.complete", (_, e) => {
       models.push(e.model);
       return { value: API_ERROR_REPLY };
@@ -563,6 +594,7 @@ testWithEmptySession(
     const reply = await $.command.run(optimize("fix bug"));
 
     expect(models).toEqual(["sonnet"]);
+    expect(sessionModelLookups).toBe(0);
     expect(reply.text).toBe(
       "Could not optimize the prompt (API error 400, invalid_request)."
     );

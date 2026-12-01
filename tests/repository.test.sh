@@ -39,10 +39,6 @@ while IFS= read -r plugin_source; do
   expect "marketplace source $plugin_source is a folder" has_plugin_folder "$plugin_source"
 done < <(jq -r '.plugins[].source' "$marketplace")
 
-expect "turn-edits-lib.sh is the same in code-style and tdd" \
-  cmp -s "$repository_root/plugins/code-style/hooks/turn-edits-lib.sh" \
-  "$repository_root/plugins/tdd/hooks/turn-edits-lib.sh"
-
 kit_theme="$repository_root/theme/kit-theme.css"
 
 has_kit_theme() {
@@ -54,7 +50,6 @@ has_kit_theme() {
 }
 
 for themed_page in \
-  plugins/brainstorm/hooks/register.ts \
   plugins/draft-pr/hooks/page-style.ts \
   plugins/ui-design/hooks/page-style.ts \
   design-studio/monitor.html \

@@ -820,8 +820,63 @@ const describeFailure = (failedAction: string, error: unknown) => ({
   deny: `Could not ${failedAction}: ${describeError(error)}`,
 });
 
-const buildSkillPrompt = (commandArguments: string) =>
-  `Run the ${DESIGN_SKILL} skill with the Skill tool, passing these arguments as they stand: ${commandArguments}`;
+const SKILL_FOLDER = "skills/ui-design";
+const SKILL_FILE_NAME = "SKILL.md";
+const FRONTMATTER_BLOCK = /^---\r?\n[\s\S]*?\r?\n---\r?\n*/;
+
+const MODE_SKILL_FILES: Record<string, readonly string[]> = {
+  new: ["theme.md", "mockups.md"],
+  redesign: ["theme.md", "mockups.md"],
+  audit: ["theme.md", "audit.md"],
+  apply: ["apply-fix.md"],
+  fix: ["apply-fix.md"],
+};
+const DEFAULT_MODE_SKILL_FILES: readonly string[] = ["theme.md", "mockups.md"];
+
+const stripFrontmatter = (markdownText: string) =>
+  markdownText.replace(FRONTMATTER_BLOCK, "").trim();
+
+const listModeSkillFiles = (commandArguments: string) => {
+  const firstWord = commandArguments.split(/\s+/)[0] ?? "";
+  return MODE_SKILL_FILES[firstWord] ?? DEFAULT_MODE_SKILL_FILES;
+};
+
+const buildFallbackSkillPrompt = (
+  skillFolder: string,
+  commandArguments: string
+) => {
+  const modeFilePaths = listModeSkillFiles(commandArguments)
+    .map((fileName) => `${skillFolder}/${fileName}`)
+    .join(", ");
+  const requestLine = commandArguments
+    ? `Arguments: ${commandArguments}`
+    : "Arguments: (none)";
+  return `Follow the ${DESIGN_SKILL} instructions directly without calling the Skill tool. Read ${skillFolder}/${SKILL_FILE_NAME} and the mode files (${modeFilePaths}) in full, then carry out the request.\n\n${requestLine}`;
+};
+
+const buildDesignPrompt = async (
+  engine: EngineInterface,
+  commandArguments: string
+) => {
+  const skillFolder = `${engine.plugin.root}/${SKILL_FOLDER}`;
+  const fileNames = [SKILL_FILE_NAME, ...listModeSkillFiles(commandArguments)];
+  const sections = await Promise.all(
+    fileNames.map((fileName) =>
+      readFileText(engine, `${skillFolder}/${fileName}`)
+    )
+  );
+  if (sections.some((section) => section === undefined)) {
+    return buildFallbackSkillPrompt(skillFolder, commandArguments);
+  }
+  const instructions = sections
+    .map((section) => stripFrontmatter(section!))
+    .join("\n\n");
+  const requestLine = commandArguments
+    ? `Request: ${commandArguments}`
+    : "Request: (no arguments)";
+  const includedFiles = fileNames.join(", ");
+  return `Follow these ${DESIGN_SKILL} instructions (skill folder: ${skillFolder}; ${includedFiles} are already included below, so do not re-read them or call the Skill tool).\n\n${requestLine}\n\n${instructions}`;
+};
 
 export const register: Register = (on) => {
   on("session.start", async ($, e, next) => {
@@ -872,10 +927,8 @@ export const register: Register = (on) => {
         return { text: `Could not open the gallery: ${describeError(error)}` };
       }
     }
-    $.clock.after(
-      0,
-      () => void $.prompt.submit({ text: buildSkillPrompt(commandArguments) })
-    );
+    const designPrompt = await buildDesignPrompt($, commandArguments);
+    $.clock.after(0, () => void $.prompt.submit({ text: designPrompt }));
     return { text: "Starting the ui-design skill…" };
   });
 

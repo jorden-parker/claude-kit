@@ -8,20 +8,13 @@ install any of them on its own. Sync scripts install the same plugins into
 
 | Plugin                                        | What it does                                                                          |
 | --------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [harness](plugins/harness/)                   | Cost-efficient core: defers noisy built-in tools, hides blocked agents, bounds reads (300 lines) and Bash/MCP/handback outputs, adds concise ADHD output style, guards commits, and records per-session token cost via `claude-ledger`. |
+| [verify](plugins/verify/)                     | Unified coding guardrails: pre-edit comment, naming, and TDD checks, shared Bash verification cache, fallow commit/push gate, and bounded finish checks. |
+| [memory](plugins/memory/)                     | Session continuity and notes: `/handoff` (Haiku-first recaps), `/project-note` and `/project-notes` (categorised notes and zero-token folder audits), and `/tidy-notes` (zero-token note formatting). |
+| [planner](plugins/planner/)                   | `/small-plans`: splits work into small self-contained plans built by Haiku workers and reviewed by Sonnet. |
 | [prompt-optimizer](plugins/prompt-optimizer/) | `/optimize` rewrites a draft prompt with repo context and fills it into the composer. |
-| [handoff](plugins/handoff/)                   | `/handoff` turns the session into a prompt a fresh session can pick up.               |
-| [brainstorm](plugins/brainstorm/)             | `/brainstorm`, with `plan` and `build` modes: ideas to plans to code.                 |
 | [draft-pr](plugins/draft-pr/)                 | `/draft-pr`, `/draft-pr-review`: drafts in the browser, posted only when you click.   |
-| [adhd-style](plugins/adhd-style/)             | Output style: answer first, short chunks, one next step.                              |
-| [code-style](plugins/code-style/) | Writes the comment and naming rules into each session and blocks edits that break them. |
-| [tdd](plugins/tdd/) | Enforces red, green, refactor: blocks implementation edits until a failing test run and finishing while tests fail. |
-| [quality-gates](plugins/quality-gates/) | Blocks commits and pushes that fail fallow audit, and finishing a code change with no verification. |
-| [guards](plugins/guards/) | Command guards: caps unbounded git log, diff and find at 150 lines, trims long Bash and MCP output and saves the full text to a file, caps Reads of large files at 300 lines, supports selective delegation for verbose lookups and larger changes, blocks commits that skip hooks or fail checks, and, opted in, asks for a browser check after UI edits. |
-| [ui-design](plugins/ui-design/) | `/ui-design`, with `new`, `redesign`, `audit`, `apply`, `fix` and `gallery` modes: mockups in the project's own theme, opened in the browser, a consistency audit, fixes for its findings, and a gallery of every saved design and audit. |
-| [project-notes](plugins/project-notes/) | Claude writes categorised project notes (`fact`, `finding`, `decision`, `reference`, `debugging`) as Markdown files under `~/.local/share/project-notes/<project>/<category>/`; a debugging note must hold the reasoning, steps, evidence, findings, next steps and a drafted Shortcut ticket; `/project-notes organise` files existing session notes the same way |
-| [tidy-notes](plugins/tidy-notes/) | `/tidy-notes` reformats the Markdown notes in the handoffs, project-notes, small-plans and brainstorm stores so they are consistently formatted without changing their content; a dry run lists what would change and what looks wrong, and `/tidy-notes apply` writes the changes |
-| [small-plans](plugins/small-plans/) | `/small-plans` breaks work into small plans a weaker model can implement and review, saved under `~/.local/share/small-plans/<project>/<set>/`: the work you name, what the conversation leaves, or with `handoff` what a saved handoff leaves; `build` has Haiku agents implement a whole set or one plan while the session reviews and sends back fixes; `rename <set> <new name>` renames a set. |
-| [token-ledger](plugins/token-ledger/) | Records each session's token use (main session and subagents, per model, cache reads and writes, tool result size per tool), shows a one-line summary after each turn, prints a report of recent sessions, and suggests `/handoff` then `/clear` when the context grows large. |
+| [ui-design](plugins/ui-design/)               | `/ui-design`, with `new`, `redesign`, `audit`, `apply`, `fix` and `gallery` modes: mockups in the project's own theme, opened in the browser, a consistency audit, fixes for its findings, and a gallery of every saved design and audit. |
 
 ## Saved notes
 
@@ -110,11 +103,11 @@ It needs `git`, `claude` and `jq` on the PATH, plus `rsync`, `bun` and `node` wh
 
 Use `claude-kit-update profile coding|ui|planning|notes` in a project to load the plugins it needs. `code` aliases `coding`; `web` aliases `ui`.
 
-- Every profile keeps guards, token-ledger, handoff and adhd-style.
-- Coding adds code-style, TDD, quality-gates and project-notes.
-- UI adds those plus ui-design, Vercel and frontend-design.
-- Planning adds brainstorm, small-plans, project-notes and prompt-optimizer.
-- Notes adds project-notes and tidy-notes.
+- Every profile keeps `harness` and `memory`.
+- Coding adds `verify` and `draft-pr`.
+- UI adds those plus `ui-design`, Vercel and frontend-design.
+- Planning adds `planner` and `prompt-optimizer`.
+- Notes keeps only `harness` and `memory`.
 
 Profiles explicitly toggle every claude-kit plugin in `.claude/settings.local.json`, preserve unrelated settings and plugins, and perform no updates. Start a new session to load the selected profile. Plugin updates do not apply a profile or change your model mappings automatically.
 
@@ -409,7 +402,7 @@ check                             runs every test suite; --staged runs only stag
 - A command takes plain words (`save`, `plan`), not dashed flags, and
   completes them: a `prompt.autocomplete` hook in `hooks/register.ts` suggests
   each one with a short description, with a test for it. Copy the pattern from
-  `plugins/handoff/` or `plugins/brainstorm/`.
+  `plugins/memory/` or `plugins/planner/`.
 
 ## Dev
 

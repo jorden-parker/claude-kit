@@ -38,7 +38,7 @@ const listSavedPlanFiles = async () => {
 
 for (const target of TARGET_NAMES) {
   test(`${target}: write_small_plan, served at tool.run, saves the plan and the set's index`, async () => {
-    const plugin = await startPlugin(target, "small-plans");
+    const plugin = await startPlugin(target, "planner");
     try {
       const outcome = await plugin.callTool("write_small_plan", {
         set: "token-refresh",
@@ -61,7 +61,7 @@ for (const target of TARGET_NAMES) {
 
   test(`${target}: /small-plans handoff resolves the project and reports that it has no handoffs`, async () => {
     process.env.HANDOFFS_DIR = await mkdtemp(join(tmpdir(), "handoffs-"));
-    const plugin = await startPlugin(target, "small-plans");
+    const plugin = await startPlugin(target, "planner");
     try {
       const outcome = await plugin.callTool("run_small-plans", {
         args: "handoff",

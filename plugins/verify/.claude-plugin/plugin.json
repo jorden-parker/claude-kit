@@ -1,0 +1,5 @@
+{
+  "name": "verify",
+  "version": "0.1.0",
+  "description": "Unified coding guardrails: pre-edit comment, naming, and TDD checks, shared Bash verification cache, fallow commit/push gate, and bounded finish checks"
+}

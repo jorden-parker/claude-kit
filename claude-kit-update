@@ -66,14 +66,15 @@ write_profile() {
   mkdir -p .claude
   [ -f "$settings_path" ] || echo '{}' > "$settings_path"
   jq --arg profile "$profile_name" '
-    ["guards", "token-ledger", "handoff", "adhd-style"] as $base |
-    (if $profile == "coding" then ["code-style", "tdd", "quality-gates", "project-notes"]
-     elif $profile == "ui" then ["code-style", "tdd", "quality-gates", "ui-design", "project-notes"]
-     elif $profile == "planning" then ["brainstorm", "small-plans", "project-notes", "prompt-optimizer"]
-     else ["project-notes", "tidy-notes"] end) as $extras |
+    ["harness", "memory"] as $base |
+    (if $profile == "coding" then ["verify", "draft-pr"]
+     elif $profile == "ui" then ["verify", "draft-pr", "ui-design"]
+     elif $profile == "planning" then ["planner", "prompt-optimizer"]
+     else [] end) as $extras |
     ($base + $extras) as $enabled |
-    del(.enabledPlugins["ledger-tune@claude-kit"]) |
-    reduce ["guards", "token-ledger", "handoff", "adhd-style", "code-style", "tdd", "quality-gates", "ui-design", "project-notes", "brainstorm", "small-plans", "prompt-optimizer", "tidy-notes"][] as $plugin
+    reduce ["ledger-tune", "guards", "token-ledger", "adhd-style", "code-style", "tdd", "quality-gates", "handoff", "project-notes", "tidy-notes", "brainstorm", "small-plans"][] as $retired
+      (. ; del(.enabledPlugins[($retired + "@claude-kit")])) |
+    reduce ["harness", "verify", "memory", "planner", "draft-pr", "ui-design", "prompt-optimizer"][] as $plugin
       (. ; .enabledPlugins[($plugin + "@claude-kit")] = ($enabled | index($plugin) != null)) |
     .enabledPlugins["vercel@claude-plugins-official"] = ($profile == "ui") |
     .enabledPlugins["frontend-design@claude-plugins-official"] = ($profile == "ui")
@@ -105,22 +106,43 @@ fi
 echo "Updating the claude-kit marketplace"
 claude plugin marketplace update claude-kit
 
+replacement_plugin_for() {
+  case "$1" in
+    ledger-tune@claude-kit|guards@claude-kit|adhd-style@claude-kit|token-ledger@claude-kit) echo "harness@claude-kit" ;;
+    code-style@claude-kit|tdd@claude-kit|quality-gates@claude-kit) echo "verify@claude-kit" ;;
+    handoff@claude-kit|project-notes@claude-kit|tidy-notes@claude-kit) echo "memory@claude-kit" ;;
+    brainstorm@claude-kit|small-plans@claude-kit) echo "planner@claude-kit" ;;
+    *) echo "" ;;
+  esac
+}
+
 updated_items=()
-failed_collectors=()
+failed_replacements=()
+ensured_replacements=()
 update_pattern='updated from ([^[:space:]]+) to ([^[:space:]]+)'
 inventory="$(claude plugin list --available --json)"
 while IFS=$'\t' read -r plugin_id plugin_scope project_path; do
   plugin_directory="${project_path:-$PWD}"
-  if [ "$plugin_id" = "ledger-tune@claude-kit" ]; then
-    for failed_collector in "${failed_collectors[@]+"${failed_collectors[@]}"}"; do
-      if [ "$failed_collector" = "$plugin_scope:$plugin_directory" ]; then continue 2; fi
+  replacement_id="$(replacement_plugin_for "$plugin_id")"
+  if [ -n "$replacement_id" ]; then
+    replacement_key="${replacement_id}|${plugin_scope}|${plugin_directory}"
+    for failed_replacement in "${failed_replacements[@]+"${failed_replacements[@]}"}"; do
+      if [ "$failed_replacement" = "$replacement_key" ]; then continue 2; fi
     done
-    if ! jq -e --arg scope "$plugin_scope" --arg project "$project_path" '.installed[] | select(.id == "token-ledger@claude-kit" and .scope == $scope and (.projectPath // "") == $project)' <<<"$inventory" >/dev/null; then
-      if ! (cd "$plugin_directory" && claude plugin install token-ledger@claude-kit --scope "$plugin_scope"); then
-        failed_steps+=("install token-ledger in $plugin_scope scope")
-        continue
+    is_ensured=false
+    for ensured_replacement in "${ensured_replacements[@]+"${ensured_replacements[@]}"}"; do
+      if [ "$ensured_replacement" = "$replacement_key" ]; then is_ensured=true; break; fi
+    done
+    if [ "$is_ensured" = false ]; then
+      if ! jq -e --arg id "$replacement_id" --arg scope "$plugin_scope" --arg project "$project_path" '.installed[] | select(.id == $id and .scope == $scope and (.projectPath // "") == $project)' <<<"$inventory" >/dev/null; then
+        if ! (cd "$plugin_directory" && claude plugin install "$replacement_id" --scope "$plugin_scope"); then
+          failed_steps+=("install ${replacement_id%@*} in $plugin_scope scope")
+          failed_replacements+=("$replacement_key")
+          continue
+        fi
+        updated_items+=("installed ${replacement_id%@*}")
       fi
-      updated_items+=("installed token-ledger")
+      ensured_replacements+=("$replacement_key")
     fi
     (cd "$plugin_directory" && claude plugin uninstall "$plugin_id" --scope "$plugin_scope") || failed_steps+=("remove $plugin_id")
     continue
@@ -133,9 +155,9 @@ while IFS=$'\t' read -r plugin_id plugin_scope project_path; do
   else
     echo "$update_output" >&2
     failed_steps+=("update $plugin_id")
-    if [ "$plugin_id" = token-ledger@claude-kit ]; then failed_collectors+=("$plugin_scope:$plugin_directory"); fi
+    failed_replacements+=("${plugin_id}|${plugin_scope}|${plugin_directory}")
   fi
-done < <(jq -r '.installed | sort_by(.id == "ledger-tune@claude-kit")[] | select(.id | endswith("@claude-kit")) | [.id, .scope, (.projectPath // "")] | @tsv' <<<"$inventory")
+done < <(jq -r '.installed | sort_by(.id | IN("ledger-tune@claude-kit","guards@claude-kit","adhd-style@claude-kit","token-ledger@claude-kit","code-style@claude-kit","tdd@claude-kit","quality-gates@claude-kit","handoff@claude-kit","project-notes@claude-kit","tidy-notes@claude-kit","brainstorm@claude-kit","small-plans@claude-kit"))[] | select(.id | endswith("@claude-kit")) | [.id, .scope, (.projectPath // "")] | @tsv' <<<"$inventory")
 
 move_store_folder small-plans "small plans" SMALL_PLANS_DIR || failed_steps+=("move small plans")
 move_store_folder handoffs "handoffs" HANDOFFS_DIR || failed_steps+=("move handoffs")
@@ -163,7 +185,7 @@ if [ -e "$repository_root/.pi/settings.json" ]; then
 fi
 
 if [ "${#updated_items[@]}" -gt 0 ]; then
-  ledger_command="${CLAUDE_KIT_LEDGER_COMMAND:-$repository_root/plugins/token-ledger/bin/claude-ledger}"
+  ledger_command="${CLAUDE_KIT_LEDGER_COMMAND:-$repository_root/plugins/harness/bin/claude-ledger}"
   joined_items="$(IFS=', '; echo "${updated_items[*]}")"
   "$ledger_command" --fixed "claude-kit-update: $joined_items" || failed_steps+=("record the update")
 fi
@@ -171,7 +193,7 @@ fi
 mkdir -p "$link_directory"
 link_command "$repository_root/notes-viewer/claude-notes"
 link_command "$repository_root/agent-models/claude-agent-models"
-link_command "$repository_root/plugins/token-ledger/bin/claude-ledger"
+link_command "$repository_root/plugins/harness/bin/claude-ledger"
 link_command "$repository_root/claude-kit-update"
 link_command "$repository_root/claude-kit-doctor"
 

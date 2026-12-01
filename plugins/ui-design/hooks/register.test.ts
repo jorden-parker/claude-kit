@@ -185,8 +185,30 @@ const recordSubmittedPrompts = (on: On) => {
   return { clock, submittedPrompts };
 };
 
+const SKILL_FILES: Record<string, string> = {
+  "SKILL.md": "---\nname: ui-design\n---\n\n# Design\nBase rules.",
+  "theme.md": "# ui-design: the theme\nTheme steps.",
+  "mockups.md": "# ui-design: mockups\nMockup steps.",
+  "audit.md": "# ui-design: the audit\nAudit steps.",
+  "apply-fix.md": "# ui-design: apply, fix and gallery\nApply and fix steps.",
+};
+
+const mockSkillReads = (on: On) => {
+  const readPaths: string[] = [];
+  on("fs.read", (_, e) => {
+    readPaths.push(e.path);
+    const fileName = e.path.split("/").at(-1) ?? "";
+    const content = SKILL_FILES[fileName];
+    return content === undefined
+      ? { deny: `ENOENT: ${e.path}` }
+      : { value: content };
+  });
+  return readPaths;
+};
+
 test("/ui-design runs the ui-design skill with its arguments", async ($, on) => {
   const { clock, submittedPrompts } = recordSubmittedPrompts(on);
+  on("fs.read", (_, e) => ({ deny: `ENOENT: ${e.path}` }));
 
   const reply = await $.command.run(buildDesignCommand("new a pricing page"));
   await clock.settle();
@@ -195,6 +217,39 @@ test("/ui-design runs the ui-design skill with its arguments", async ($, on) => 
   expect(submittedPrompts).toHaveLength(1);
   expect(submittedPrompts[0]).toContain("ui-design:ui-design");
   expect(submittedPrompts[0]).toContain("new a pricing page");
+  expect(submittedPrompts[0]).toContain("theme.md");
+  expect(submittedPrompts[0]).toContain("mockups.md");
+  expect(submittedPrompts[0]).toContain("without calling the Skill tool");
+});
+
+test("/ui-design embeds SKILL.md and only the requested mode files directly", async ($, on) => {
+  const { clock, submittedPrompts } = recordSubmittedPrompts(on);
+  const readPaths = mockSkillReads(on);
+
+  await $.command.run(buildDesignCommand("new a pricing page"));
+  await $.command.run(buildDesignCommand("audit src/components"));
+  await $.command.run(buildDesignCommand("apply B"));
+  await $.command.run(buildDesignCommand("src/app/settings/page.tsx"));
+  await clock.settle();
+
+  expect(submittedPrompts).toHaveLength(4);
+  expect(submittedPrompts[0]).toContain("# Design\nBase rules.");
+  expect(submittedPrompts[0]).not.toContain("name: ui-design");
+  expect(submittedPrompts[0]).toContain("Theme steps.");
+  expect(submittedPrompts[0]).toContain("Mockup steps.");
+  expect(submittedPrompts[0]).not.toContain("Audit steps.");
+  expect(submittedPrompts[1]).toContain("Theme steps.");
+  expect(submittedPrompts[1]).toContain("Audit steps.");
+  expect(submittedPrompts[1]).not.toContain("Mockup steps.");
+  expect(submittedPrompts[2]).toContain("Apply and fix steps.");
+  expect(submittedPrompts[2]).not.toContain("Mockup steps.");
+  expect(submittedPrompts[2]).not.toContain("Audit steps.");
+  expect(submittedPrompts[3]).toContain("Request: src/app/settings/page.tsx");
+  expect(submittedPrompts[3]).toContain("Theme steps.");
+  expect(submittedPrompts[3]).toContain("Mockup steps.");
+  expect(readPaths.every((path) => path.includes("/skills/ui-design/"))).toBe(
+    true
+  );
 });
 
 const readPage = (writes: FileWrite[]) =>

@@ -1,7 +1,7 @@
 ---
 name: small-plans-menu
 description: Split work into small plans a small model can build, then build a set or one plan with small-model agents
-argument-hint: "[work to plan] | handoff [id] [extra context] | build [set] [plan order] | rename [set] [new name] | review [set] [plan order] | board"
+argument-hint: "[work to plan] | handoff [id] [extra context] | build [set] [plan order] [solo] | rename [set] [new name] | review [set] [plan order] | board"
 disable-model-invocation: true
 ---
 

@@ -4,15 +4,15 @@ Breaks work into small plans, each simple enough for a weaker model to implement
 
 ## Usage
 
-| Command                                     | What it does                                                                                                                                      |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/small-plans <work to plan>`               | Plans the work you name                                                                                                                           |
-| `/small-plans`                              | Plans the work this conversation still leaves to do                                                                                               |
-| `/small-plans handoff [id] [extra context]` | Plans the work a saved handoff leaves: one picked from the list, or handoff `<id>`                                                                |
-| `/small-plans build [set] [order]`          | Builds a whole set or one plan: Haiku implements, a Sonnet reviewer reviews, the session fixes                                                    |
-| `/small-plans rename [set] [new name]`      | Gives a saved set a new name; its date or handoff prefix stays. Leave out the name, or both, and Claude finds the set and names it from its plans |
-| `/small-plans review [set] [order]`         | Reviews a whole set or one plan: pick the set, then the whole set or one plan; lists proposed changes, then makes them                            |
-| `/small-plans board`                        | Shows the build board again after you hide it                                                                                                     |
+| Command                                     | What it does                                                                                                                                          |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/small-plans <work to plan>`               | Plans the work you name                                                                                                                               |
+| `/small-plans`                              | Plans the work this conversation still leaves to do                                                                                                   |
+| `/small-plans handoff [id] [extra context]` | Plans the work a saved handoff leaves: one picked from the list, or handoff `<id>`                                                                    |
+| `/small-plans build [set] [order] [solo]`   | Builds a whole set or one plan: Haiku implements, a Sonnet reviewer reviews, the session fixes; end with `solo` and the session builds without agents |
+| `/small-plans rename [set] [new name]`      | Gives a saved set a new name; its date or handoff prefix stays. Leave out the name, or both, and Claude finds the set and names it from its plans     |
+| `/small-plans review [set] [order]`         | Reviews a whole set or one plan: pick the set, then the whole set or one plan; lists proposed changes, then makes them                                |
+| `/small-plans board`                        | Shows the build board again after you hide it                                                                                                         |
 
 Typing `/small-plans ` suggests the actions.
 
@@ -103,6 +103,8 @@ The session coordinates; it edits project files only to fix what a review finds.
 4. The `small-plan-reviewer` agent (Sonnet, read-only) reviews the work like a pull request: it reads the check report, confirms the check passed and only files the plan names changed, reads the diff against each step and `## Review` line, and reads what new tests assert. It answers PASS or FAIL with numbered findings; the plugin saves the findings to `<plan>.review.txt` and hands the session only the path
 5. On a FAIL the session reads the findings and fixes them itself in the worktree, then runs the check tool again. The work is not sent back to an implementer or reviewed a second time
 6. On a PASS the `finish_small_plan` tool commits and pushes the plan's work from its own worktree on its own branch, removes the worktree and marks the plan done; the branch stays. When the implementer stays blocked or a guard still fails after 3 rounds, the session works out the root cause and keeps fixing, and the plan ends `done`, or `blocked` only when the fix needs the user or two attempts in a row leave the failure unchanged. A plan that depends on one that is not done waits
+
+End the command with `solo`, as in `/small-plans build solo` or `/small-plans build dark-mode 2 solo`, to build without agents: the session implements each plan itself in its worktree, runs the check tool, reviews its own diff against the plan and finishes the plan. The worktrees, branches, check tool and build board work the same.
 
 The start, check and finish tools run git and the plan's check command from the plugin, not through Claude's Bash tool: no Bash guard sees them. The check tool takes the plan's check command as an input and refuses one that differs from the plan file, so the permission prompt for that tool call shows the exact command before it runs. Build only plans whose check command you would let Claude run.
 

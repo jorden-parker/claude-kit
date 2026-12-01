@@ -113,7 +113,7 @@ const SUBCOMMAND_SUGGESTIONS = [
   {
     text: "build",
     description:
-      "Have small-model agents implement a whole set or one plan of it, and review their work",
+      "Have small-model agents implement a whole set or one plan of it, and review their work; end with solo to build without agents",
   },
   {
     text: "board",
@@ -1385,16 +1385,39 @@ const composePlanInstruction = (
     `When every plan is saved, reply with one line per plan (order, kind, title, the orders it depends on), then the work you left out and why. End by naming claude-notes, a terminal command, to read the plans and /${COMMAND_NAME} build to have small models build them, and suggest /handoff then /clear only at a task boundary when prior context is no longer useful.`,
   ].join("\n\n");
 
+const LEVEL_PREAMBLE = `Read the plan level in Context first. A plan without Level is detailed and follows the existing workflow below. For direct plans, implement, check and review the diff directly in the plan worktree; for standard plans, use one worker for related edits and its check, review once and fix what the review finds yourself. Preserve start/finish tools, worktrees, statuses and checks; the finish tool requires PASS, so for direct plans record your own evidence-based PASS review. Exact code and separate reviewer agents are required only for detailed plans. The full worker/reviewer loop below applies to detailed plans.`;
+
+const SOLO_PREAMBLE =
+  "Build every plan yourself, whatever its level: start no agent to implement or review.";
+
+const CHECK_CALL = `call ${QUALIFIED_CHECK_TOOL_NAME} with the plan's path, the worktree and the plan's check command as listed above. It runs the plan's check, lint, fallow and the tests, saves their output to a report file and answers one line for each, then \`Report: <path>\`. Never run a plan's check command with Bash yourself. If ${QUALIFIED_CHECK_TOOL_NAME} says the command was refused, do not call it again for that plan; tell the user what it says.`;
+
+const FINISH_CALL = `call ${QUALIFIED_FINISH_TOOL_NAME} with the plan's path, the worktree and one short conventional commit subject in the style of \`git log --oneline -n 10\`. It commits everything changed in the worktree with that subject alone, pushes the branch, removes the worktree, which keeps the branch, and marks the plan done.`;
+
+const AGENT_STEPS = `2. Start the ${IMPLEMENTER_AGENT} agent. Its prompt is the plan file's absolute path, then a line \`Worktree: <path>\`. It answers DONE or BLOCKED.
+3. On DONE, ${CHECK_CALL} When Lint, Fallow or Tests is FAIL, start a new ${IMPLEMENTER_AGENT} agent with the two lines, then a line \`Fix: <report path>\`, and call ${QUALIFIED_CHECK_TOOL_NAME} again. Allow at most ${MAX_GUARD_ROUNDS} such rounds, then go to step 7; a failing guard does not count as a fix round.
+4. Start the ${REVIEWER_AGENT} agent with the two lines, then a line \`Report: <report path>\`. It answers PASS, or FAIL and \`Findings: <path>\`.
+5. On PASS, ${FINISH_CALL} Never call it before the reviewer answers PASS or you have fixed its findings in step 6. When it answers that a git step failed, the worktree is kept: say so in the plan's report line.
+6. On FAIL, fix it yourself: read the findings file and the plan, make the fixes in the worktree, then call ${QUALIFIED_CHECK_TOOL_NAME} again and fix what it fails too. When no line is FAIL, go to step 5 without a second review. Never send review findings to an implementer and never start the reviewer again for that plan.
+7. When the implementer answers BLOCKED, or a guard still fails after ${MAX_GUARD_ROUNDS} rounds, find the root cause: read the plan and its report file. When another plan provides the missing piece, build that plan first and base this branch on it; when the plan is wrong, correct the plan file; otherwise start a new ${IMPLEMENTER_AGENT} agent with the two lines, a \`Fix: <path>\` line and the cause. Keep going while each attempt changes the failure. Set the status to blocked only when the fix needs something only the user can give, or two attempts in a row leave the failure unchanged; the reason says what you tried and what is still needed. Keep its worktree and go on with the next plan that does not depend on it.`;
+
+const SOLO_STEPS = `2. Implement the plan yourself in the worktree: do its steps in order and change only the files it names.
+3. Then ${CHECK_CALL} When a line is FAIL, fix it yourself and call ${QUALIFIED_CHECK_TOOL_NAME} again.
+4. Review the work yourself: read the diff in the worktree against each step and each line of the plan's \`## Review\` section, fix what the work does not do, and call ${QUALIFIED_CHECK_TOOL_NAME} again when you changed a file.
+5. When no line is FAIL and your review finds nothing left, ${FINISH_CALL} When it answers that a git step failed, the worktree is kept: say so in the plan's report line.
+6. When you cannot finish a plan, find the root cause. When another plan provides the missing piece, build that plan first and base this branch on it; when the plan is wrong, correct the plan file. Set the status to blocked only when the fix needs something only the user can give; the reason says what you tried and what is still needed. Keep its worktree and go on with the next plan that does not depend on it.`;
+
 const composeBuildInstruction = (
   setFolder: string,
   planName: string,
   projectFolder: string,
-  planLines: string[]
+  planLines: string[],
+  shouldBuildSolo: boolean
 ) => `${
   planName
     ? `Build only the plan at ${setFolder}/${planName}.md. If it depends on another plan listed below, which is not done, stop and say which.`
     : `Build the plans in ${setFolder}, in the order listed below. A plan waits until every plan it depends on is done.`
-} Read the plan level in Context first. A plan without Level is detailed and follows the existing workflow below. For direct plans, implement, check and review the diff directly in the plan worktree; for standard plans, use one worker for related edits and its check, review once and fix what the review finds yourself. Preserve start/finish tools, worktrees, statuses and checks; the finish tool requires PASS, so for direct plans record your own evidence-based PASS review. Exact code and separate reviewer agents are required only for detailed plans. The full worker/reviewer loop below applies to detailed plans. A plan's status changes through ${QUALIFIED_START_TOOL_NAME}, ${QUALIFIED_FINISH_TOOL_NAME} and, for blocked, ${QUALIFIED_STATUS_TOOL_NAME}; never edit ${INDEX_FILE_NAME} or a status line by hand. Load those three tools and ${QUALIFIED_CHECK_TOOL_NAME} with one ToolSearch call.
+} ${shouldBuildSolo ? SOLO_PREAMBLE : LEVEL_PREAMBLE} A plan's status changes through ${QUALIFIED_START_TOOL_NAME}, ${QUALIFIED_FINISH_TOOL_NAME} and, for blocked, ${QUALIFIED_STATUS_TOOL_NAME}; never edit ${INDEX_FILE_NAME} or a status line by hand. Load those three tools and ${QUALIFIED_CHECK_TOOL_NAME} with one ToolSearch call.
 
 Plans not done (file, title, kind, status, depends on, check command):
 ${planLines.join("\n")}
@@ -1405,12 +1428,7 @@ Each plan is built in its own git worktree, on its own branch:
 
 For each plan:
 1. Call ${QUALIFIED_START_TOOL_NAME} with the plan's path, a folder inside the repository, the branch and the base. It marks the plan in-progress, creates the worktree or reuses the one an earlier build left on that branch, and answers \`Worktree: <path>\`.
-2. Start the ${IMPLEMENTER_AGENT} agent. Its prompt is the plan file's absolute path, then a line \`Worktree: <path>\`. It answers DONE or BLOCKED.
-3. On DONE, call ${QUALIFIED_CHECK_TOOL_NAME} with the plan's path, the worktree and the plan's check command as listed above. It runs the plan's check, lint, fallow and the tests, saves their output to a report file and answers one line for each, then \`Report: <path>\`. Never run a plan's check command with Bash yourself. If ${QUALIFIED_CHECK_TOOL_NAME} says the command was refused, do not call it again for that plan; tell the user what it says. When Lint, Fallow or Tests is FAIL, start a new ${IMPLEMENTER_AGENT} agent with the two lines, then a line \`Fix: <report path>\`, and call ${QUALIFIED_CHECK_TOOL_NAME} again. Allow at most ${MAX_GUARD_ROUNDS} such rounds, then go to step 7; a failing guard does not count as a fix round.
-4. Start the ${REVIEWER_AGENT} agent with the two lines, then a line \`Report: <report path>\`. It answers PASS, or FAIL and \`Findings: <path>\`.
-5. On PASS, call ${QUALIFIED_FINISH_TOOL_NAME} with the plan's path, the worktree and one short conventional commit subject in the style of \`git log --oneline -n 10\`. It commits everything changed in the worktree with that subject alone, pushes the branch, removes the worktree, which keeps the branch, and marks the plan done. Never call it before the reviewer answers PASS or you have fixed its findings in step 6. When it answers that a git step failed, the worktree is kept: say so in the plan's report line.
-6. On FAIL, fix it yourself: read the findings file and the plan, make the fixes in the worktree, then call ${QUALIFIED_CHECK_TOOL_NAME} again and fix what it fails too. When no line is FAIL, go to step 5 without a second review. Never send review findings to an implementer and never start the reviewer again for that plan.
-7. When the implementer answers BLOCKED, or a guard still fails after ${MAX_GUARD_ROUNDS} rounds, find the root cause: read the plan and its report file. When another plan provides the missing piece, build that plan first and base this branch on it; when the plan is wrong, correct the plan file; otherwise start a new ${IMPLEMENTER_AGENT} agent with the two lines, a \`Fix: <path>\` line and the cause. Keep going while each attempt changes the failure. Set the status to blocked only when the fix needs something only the user can give, or two attempts in a row leave the failure unchanged; the reason says what you tried and what is still needed. Keep its worktree and go on with the next plan that does not depend on it.
+${shouldBuildSolo ? SOLO_STEPS : AGENT_STEPS}
 
 When every plan is handled, run \`git status --short\` in the checkout where the build started. When it shows changes, ask the user with AskUserQuestion whether to commit and push them as logical conventional commits, never a file that holds a secret such as \`.env\`.
 
@@ -1875,7 +1893,8 @@ const startBuild = async (
   setFolder: string,
   setName: string,
   projectFolder: string,
-  planName: string
+  planName: string,
+  shouldBuildSolo: boolean
 ) => {
   await startBoard(engine, setFolder, setName);
   askClaude(
@@ -1884,13 +1903,15 @@ const startBuild = async (
       setFolder,
       planName,
       projectFolder,
-      await listPlanLinesNotDone(engine, setFolder)
+      await listPlanLinesNotDone(engine, setFolder),
+      shouldBuildSolo
     )
   );
+  const soloNote = shouldBuildSolo ? " without agents" : "";
   return {
     text: planName
-      ? `Building plan ${planName} of set ${setName}…`
-      : `Building the plans of set ${setName}…`,
+      ? `Building plan ${planName} of set ${setName}${soloNote}…`
+      : `Building the plans of set ${setName}${soloNote}…`,
   };
 };
 
@@ -1900,7 +1921,8 @@ const buildSet = async (
   setNames: string[],
   pickedName: string | undefined,
   requestedName: string,
-  requestedPlan: string
+  requestedPlan: string,
+  shouldBuildSolo: boolean
 ): Promise<{ text: string }> => {
   if (pickedName === undefined)
     return {
@@ -1921,10 +1943,24 @@ const buildSet = async (
     const foundPlan = findPlanName(planNames, requestedPlan);
     return foundPlan === undefined
       ? { text: noPlanText }
-      : startBuild(engine, setFolder, setName, projectFolder, foundPlan);
+      : startBuild(
+          engine,
+          setFolder,
+          setName,
+          projectFolder,
+          foundPlan,
+          shouldBuildSolo
+        );
   }
   if (planNames.length === 1)
-    return startBuild(engine, setFolder, setName, projectFolder, "");
+    return startBuild(
+      engine,
+      setFolder,
+      setName,
+      projectFolder,
+      "",
+      shouldBuildSolo
+    );
   return chooseFromList(
     engine,
     "Plans",
@@ -1939,7 +1975,14 @@ const buildSet = async (
           : findPlanName(planNames, pickedOption);
       return pickedPlan === undefined
         ? { text: noPlanText }
-        : startBuild(engine, setFolder, setName, projectFolder, pickedPlan);
+        : startBuild(
+            engine,
+            setFolder,
+            setName,
+            projectFolder,
+            pickedPlan,
+            shouldBuildSolo
+          );
     }
   );
 };
@@ -1963,7 +2006,8 @@ const listSetNamesNotDone = async (
 const buildPlans = async (
   engine: EngineInterface,
   requestedName: string,
-  requestedPlan: string
+  requestedPlan: string,
+  shouldBuildSolo: boolean
 ) => {
   const projectFolder = await resolveProjectFolder(engine);
   const savedSetNames = await listSetsNewestFirst(engine);
@@ -1987,7 +2031,8 @@ const buildPlans = async (
       setNames,
       pickedName,
       requestedName,
-      requestedPlan
+      requestedPlan,
+      shouldBuildSolo
     );
   return shouldAsk
     ? chooseFromList(
@@ -2470,9 +2515,9 @@ export const register: Register = (on) => {
     await $.command.register({
       name: COMMAND_NAME,
       description:
-        "Split work into small plans a small model can build, then build a set or one plan with small-model agents. Words: build [set] [order], handoff, rename, review [set] [order], board.",
+        "Split work into small plans a small model can build, then build a set or one plan with small-model agents. Words: build [set] [order] [solo], handoff, rename, review [set] [order], board.",
       argumentHint:
-        "[work to plan] | handoff [id] [extra context] | build [set] [plan order] | rename [set] [new name] | review [set] [plan order] | board",
+        "[work to plan] | handoff [id] [extra context] | build [set] [plan order] [solo] | rename [set] [new name] | review [set] [plan order] | board",
     });
     await $.tool.register({
       name: WRITE_TOOL_NAME,
@@ -2534,13 +2579,20 @@ export const register: Register = (on) => {
   on("command.run", { command: COMMAND_NAME }, async ($, e) => {
     const requestedWork = e.args.trim();
     const [firstWord = "", ...laterWords] = requestedWork.split(/\s+/);
+    const shouldBuildSolo = /^solo$/i.test(laterWords.at(-1) ?? "");
+    const buildWords = shouldBuildSolo ? laterWords.slice(0, -1) : laterWords;
     const isBuildOfOnePlan =
-      laterWords.length === 2 && /^\d+$/.test(laterWords[1] ?? "");
+      buildWords.length === 2 && /^\d+$/.test(buildWords[1] ?? "");
     if (
       /^build$/i.test(firstWord) &&
-      (laterWords.length <= 1 || isBuildOfOnePlan)
+      (buildWords.length <= 1 || isBuildOfOnePlan)
     )
-      return buildPlans($, laterWords[0] ?? "", laterWords[1] ?? "");
+      return buildPlans(
+        $,
+        buildWords[0] ?? "",
+        buildWords[1] ?? "",
+        shouldBuildSolo
+      );
     if (/^board$/i.test(requestedWork)) return showBoard($);
     if (/^rename$/i.test(firstWord)) return runRenameCommand($, laterWords);
     if (/^review$/i.test(firstWord))

@@ -60,13 +60,14 @@ test("names the GUARDS_DELEGATE_MODEL model on every Agent call", () => {
 });
 
 test.each([undefined, ""])(
-  "keeps the Haiku rules when GUARDS_DELEGATE_MODEL is %s",
+  "leaves each agent on its own model when GUARDS_DELEGATE_MODEL is %s",
   (value) => {
     withDelegationModel(value, () => {
       const context = contextOf(decide(sessionStart));
       expect(context).toContain(
-        '- Any other Agent call names a model: `"haiku"` by default, `"sonnet"` only after Haiku failed the task.'
+        "- Name no model on an Agent call: each agent runs on the model its definition sets."
       );
+      expect(context).not.toContain('`"haiku"` by default');
     });
   }
 );

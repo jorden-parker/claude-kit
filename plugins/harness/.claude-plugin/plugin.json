@@ -1,5 +1,5 @@
 {
   "name": "harness",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Cost-efficient Claude Code core: defers noisy built-in tools, hides blocked agents, bounds reads and tool outputs, adds concise ADHD output style, guards commits, and records per-session token cost"
 }

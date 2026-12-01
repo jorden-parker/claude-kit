@@ -64,6 +64,7 @@ plan-2026-11-11-1200/
 - `index.md`: the index of the run. One table row per plan, in build order, with its title, the link to its `plan.md`, its status, its kind, the plans it depends on and the ideas it covers. Below the table: the ideas that were dropped, and why.
 - `NN-slug/plan.md`: one plan per idea, merged only when two ideas change the same code. It holds the plan's own `Status` line, the goal, the Context every step needs (CLAUDE.md rules and every hook that can block an edit), a checkbox per step, and the done criteria.
 - `NN-slug/step-NN.md`: one self-contained file per step. A small model builds the plan from these files, one at a time. Edits are find-and-replace blocks with exact text, or whole new files. Each step ends with one narrow check. Test steps come before code steps.
+- In the sentences of every file, Claude is told to put each repository name, file name, path, command and other code or file reference in backticks. Title lines, `- Name: value` lines, table rows and step links keep their plain form.
 - Spike plans: ideas with large effort or the moonshot category. Their steps answer questions in `findings.md` and change no product code. Such an idea needs a new `/brainstorm plan` run before anything is built.
 
 The index table looks like this:

@@ -1040,6 +1040,22 @@ test("/small-plans build has a reviewer agent review each plan and the session f
   expect(submittedPrompts[0]).not.toContain("general-purpose");
 });
 
+test("/small-plans build has the session wait for each agent instead of running checks beside it", async ($, on) => {
+  const { submittedPrompts } = await runCommand($, on, "build", {
+    [STANDALONE_SET_PLAN]: "status: pending",
+  });
+
+  expect(submittedPrompts[0]).toContain(
+    "Start every agent with run_in_background set to false and wait for its answer"
+  );
+  expect(submittedPrompts[0]).toContain(
+    "While an agent works, run no command and edit no file"
+  );
+  expect(submittedPrompts[0]).toContain(
+    "Never run lint, fallow or the tests with Bash yourself"
+  );
+});
+
 test("/small-plans build names the start, check and finish tools, the reviewer and the branch convention file", async ($, on) => {
   const { submittedPrompts } = await runCommand($, on, "build", {
     [STANDALONE_SET_PLAN]: "status: pending",

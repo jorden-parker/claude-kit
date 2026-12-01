@@ -279,6 +279,7 @@ func TestPageHasPressFeedbackDateUnderTitleAndReadableTokenTable(t *testing.T) {
 		"header.append(title, createCreatedLine(selectedEntry), actions)",
 		"formatTokenTable",
 		"replaceAll(\"`\", \"\")",
+		"display: flex;\n        flex-wrap: wrap;\n        gap: 8px;",
 	} {
 		if !strings.Contains(page, expected) {
 			t.Errorf("page is missing %q", expected)

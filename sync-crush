@@ -13,7 +13,6 @@ config_folder="${CRUSH_GLOBAL_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/crush}"
 staging_root="$config_folder/claude-kit"
 installer="$repository_root/plugin-host/crush-install.ts"
 failed_plugins=()
-synced_plugin_names=()
 
 has_crush_loadable_parts() {
   local part_name
@@ -42,7 +41,6 @@ sync_plugin() {
   local plugin_folder="${1%/}" plugin_name staged_folder problem
   plugin_name="$(read_plugin_name "$plugin_folder")"
   staged_folder="$staging_root/$plugin_name"
-  synced_plugin_names+=("$plugin_name")
 
   if ! has_crush_loadable_parts "$plugin_folder"; then
     bun "$installer" remove "$config_folder" "$plugin_name"
@@ -64,7 +62,7 @@ remove_plugins_gone_from_repo() {
   for manifest in "$staging_root"/*.files; do
     [ -f "$manifest" ] || continue
     plugin_name="$(basename "$manifest" .files)"
-    [[ " ${synced_plugin_names[*]} " == *" $plugin_name "* ]] && continue
+    [ -d "$repository_root/plugins/$plugin_name" ] && continue
     bun "$installer" remove "$config_folder" "$plugin_name"
     echo "$plugin_name: removed, since it is no longer in this repo"
   done
@@ -73,6 +71,6 @@ remove_plugins_gone_from_repo() {
 require_commands crush jq rsync bun node
 mkdir -p "$staging_root"
 select_plugin_folders "$@"
-for plugin_folder in "${plugin_folders[@]}"; do sync_plugin "$plugin_folder"; done
 [ "$#" -eq 0 ] && remove_plugins_gone_from_repo
+for plugin_folder in "${plugin_folders[@]}"; do sync_plugin "$plugin_folder"; done
 report_failed_plugins ${failed_plugins[@]+"${failed_plugins[@]}"}

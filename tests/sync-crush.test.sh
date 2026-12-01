@@ -15,7 +15,8 @@ chmod +x "$sandbox/bin/crush"
 echo "my own skill" > "$config/skills/naming-review/SKILL.md"
 printf 'option metrics false' > "$config/crushrc"
 echo "old" > "$config/commands/retired.md"
-printf 'commands/retired.md\n' > "$config/claude-kit/retired.files"
+echo "old" > "$config/commands/handoff.md"
+printf 'commands/retired.md\ncommands/handoff.md\n' > "$config/claude-kit/retired.files"
 printf 'mcp add retired --command old\n' > "$config/claude-kit/retired.crushrc"
 
 run_sync() { PATH="$sandbox/bin:$PATH" CRUSH_GLOBAL_CONFIG="$config" bash "$sync_script" "$@" 2>&1; }
@@ -58,6 +59,7 @@ expect "agents are not installed" test ! -e "$config/agents"
 expect "agents are reported as left out" output_has "planner: installed. Its tools run through an MCP server; panes, autocomplete and composer fill stay in Claude Code. Its agents are left out"
 expect "an output style is added as a context file" fragment_has harness "option context-path '$config/claude-kit/harness/output-styles/adhd.md'"
 expect "a plugin removed from the repo loses its command" test ! -e "$config/commands/retired.md"
+expect "a command a removed plugin owned is taken over in the same run" output_has "memory: installed"
 expect "a plugin removed from the repo loses its fragment" test ! -e "$config/claude-kit/retired.crushrc"
 expect "a plugin removed from the repo is no longer sourced" test "$(grep -c retired "$generated_config")" -eq 0
 expect "a plugin removed from the repo loses its staged copy" test ! -e "$config/claude-kit/retired"

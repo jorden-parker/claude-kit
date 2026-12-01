@@ -3031,3 +3031,57 @@ testWithSession(
     );
   }
 );
+
+const QUESTIONS_RECAP = `Fix the login\n\n## Goal\n\nThe login works.\n\n## Open questions for the user\n- ${COOKIE_QUESTION} (Cookie | Header)\n- ${ENDPOINT_QUESTION} (Keep | Remove)\n\n## Files and commands\n\nauth.ts`;
+const NO_QUESTIONS_RECAP = `Fix the login\n\n## Goal\n\nThe login works.\n\n## Open questions for the user\n\nNone`;
+
+const testOpenQuestions = (
+  name: string,
+  recap: string,
+  answers: Record<string, string>,
+  body: (...args: [Record<string, string[]>, Map<string, string>]) => unknown
+) =>
+  testWithSession(name, CONVERSATION, async ($, on, handoffFiles) => {
+    mock.clock(on, { now: NOVEMBER_NINTH });
+    ignoreToasts(on);
+    answerRecap(on, recap);
+    on("prompt.fill", () => ({ isFilled: true }));
+    const askedOptions = answerQuestions(on, answers);
+    await $.command.run(handoff("save"));
+    body(askedOptions, handoffFiles);
+  });
+
+testOpenQuestions(
+  "open questions in the recap are asked with the dialog and each answer is written under its question",
+  QUESTIONS_RECAP,
+  { [COOKIE_QUESTION]: "Cookie", [ENDPOINT_QUESTION]: "Keep it, but rename" },
+  (askedOptions, handoffFiles) => {
+    expect(askedOptions[COOKIE_QUESTION]).toEqual(["Cookie", "Header"]);
+    expect(askedOptions[ENDPOINT_QUESTION]).toEqual(["Keep", "Remove"]);
+    expect(readSavedRecap(handoffFiles)).toContain(
+      `- ${COOKIE_QUESTION} (Cookie | Header)\n  Answer: Cookie\n- ${ENDPOINT_QUESTION} (Keep | Remove)\n  Answer: Keep it, but rename\n\n## Files and commands`
+    );
+  }
+);
+
+testOpenQuestions(
+  "a recap whose open questions section says none asks nothing",
+  NO_QUESTIONS_RECAP,
+  {},
+  (askedOptions, handoffFiles) => {
+    expect(askedOptions).toEqual({});
+    expect(readSavedRecap(handoffFiles)).not.toContain("Answer:");
+  }
+);
+
+testOpenQuestions(
+  "a dismissed open question keeps the recap as written",
+  QUESTIONS_RECAP,
+  { [COOKIE_QUESTION]: "Cookie" },
+  (_, handoffFiles) => {
+    expect(readSavedRecap(handoffFiles)).not.toContain("Answer:");
+    expect(readSavedRecap(handoffFiles)).toContain(
+      `- ${ENDPOINT_QUESTION} (Keep | Remove)\n\n## Files`
+    );
+  }
+);

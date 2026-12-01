@@ -12,6 +12,7 @@ import { decideFromTranscript as browserCheck } from "./browser-check.ts";
 import { decide as bypassGuard } from "./bypass-guard.ts";
 import { decideCiStatus as ciStatus } from "./ci-status.ts";
 import { decide as commitGuard } from "./commit-guard.ts";
+import { decide as commitMessageGuard } from "./commit-message-guard.ts";
 import { decideDelegationFromTranscript as delegateGuard } from "./delegate-guard.ts";
 import { decide as delegationRules } from "./delegation-rules.ts";
 import { decide as bashTrim, pruneSavedOutputs } from "./bash-trim.ts";
@@ -30,6 +31,7 @@ const HOOKS: Record<string, (event: HookEvent) => HookResult> = {
   "bypass-guard": bypassGuard,
   "ci-status": ciStatus,
   "commit-guard": commitGuard,
+  "commit-message-guard": commitMessageGuard,
   "delegate-guard": delegateGuard,
   "delegation-rules": delegationRules,
   "handback-trim": handbackTrim,

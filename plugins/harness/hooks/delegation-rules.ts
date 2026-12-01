@@ -8,7 +8,7 @@ import type { HookEvent, HookResult } from "./types.ts";
 function composeDelegationRules(delegationModel: string): string {
   const isDefaultModel = delegationModel === DEFAULT_DELEGATION_MODEL;
   const otherAgentRule = isDefaultModel
-    ? '- Any other Agent call names a model: `"haiku"` by default, `"sonnet"` only after Haiku failed the task.'
+    ? "- Name no model on an Agent call: each agent runs on the model its definition sets."
     : `- Every Agent call names model: \`"${delegationModel}"\`, including \`harness:context-scout\` and \`harness:worker\`.`;
   const compactRunnerPath = process.env.CLAUDE_PLUGIN_ROOT
     ? `${process.env.CLAUDE_PLUGIN_ROOT}/bin/compact-run`

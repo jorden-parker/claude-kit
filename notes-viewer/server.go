@@ -68,6 +68,7 @@ type entryView struct {
 	Created    string            `json:"created"`
 	Fields     map[string]string `json:"fields"`
 	Path       string            `json:"path"`
+	File       string            `json:"file,omitempty"`
 	Html       string            `json:"html"`
 	Source     string            `json:"source"`
 }
@@ -185,6 +186,7 @@ func readEntry(layout sectionLayout, sectionRoot string, entryPath string) (entr
 		Created:    readField(fields, "created", datePrefixPattern.FindString(entryName)),
 		Fields:     fields,
 		Path:       strings.Join(segments, "/"),
+		File:       entryPath,
 		Html:       renderMarkdown(body),
 		Source:     string(text),
 	}, true

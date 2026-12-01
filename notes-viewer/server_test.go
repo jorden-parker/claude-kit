@@ -276,7 +276,7 @@ func TestPageHasPressFeedbackDateUnderTitleAndReadableTokenTable(t *testing.T) {
 	for _, expected := range []string{
 		"--ease-out: cubic-bezier(0.23, 1, 0.32, 1)",
 		".icon-button:active",
-		"header.append(title, createCreatedLine(selectedEntry), actions)",
+		"header.append(title, createCreatedLine(selectedEntry), createPathLine(selectedEntry), actions)",
 		"formatTokenTable",
 		"replaceAll(\"`\", \"\")",
 		"display: flex;\n        flex-wrap: wrap;\n        gap: 8px;",
@@ -428,6 +428,24 @@ func TestEntriesCarryTheirSectionAndRawSource(t *testing.T) {
 	plan := loadSections()[2].Entries[1]
 	if plan.Section != "small-plans" || plan.Source != tokenPlan {
 		t.Fatalf("plan was %+v", plan)
+	}
+}
+
+func TestEntriesCarryTheirAbsoluteFilePath(t *testing.T) {
+	seedNotes(t)
+
+	plan := loadSections()[2].Entries[1]
+	if expected := noteFilePath("small-plans/claude-kit/2026-11-19-1000-fix-login/02-clear-the-cached-token.md"); plan.File != expected {
+		t.Fatalf("plan file was %q, want %q", plan.File, expected)
+	}
+}
+
+func TestPageShowsTheNotePathWithACopyButton(t *testing.T) {
+	page := requestPage("localhost:4000", "/").Body.String()
+	for _, expected := range []string{"entry-path", "navigator.clipboard.writeText(selectedEntry.file)", "Copy path"} {
+		if !strings.Contains(page, expected) {
+			t.Errorf("page is missing %q", expected)
+		}
 	}
 }
 

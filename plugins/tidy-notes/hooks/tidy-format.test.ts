@@ -199,6 +199,38 @@ test("the content guard allows front matter keys to move but not body lines", ()
   );
 });
 
+const REPEATED_TITLE_NOTE =
+  "---\ntitle: Fix the refresh\n---\n\nFix the refresh\n\nbody\n";
+const SINGLE_TITLE_NOTE = "---\ntitle: Fix the refresh\n---\n\nbody\n";
+
+test("a handoff's first body line that repeats the front matter title is removed", () => {
+  expect(tidy(REPEATED_TITLE_NOTE, "handoffs")).toBe(SINGLE_TITLE_NOTE);
+  expect(
+    tidy(
+      "---\ntitle: Fix the refresh\n---\n\n# Fix the refresh\n\nbody\n",
+      "handoffs"
+    )
+  ).toBe(SINGLE_TITLE_NOTE);
+  expect(tidyNote(REPEATED_TITLE_NOTE, "handoffs").problems).toEqual([]);
+});
+
+test("a repeated title stays outside handoffs, and so does a first line that only starts like the title", () => {
+  expect(tidy(REPEATED_TITLE_NOTE, "project-notes")).toBe(REPEATED_TITLE_NOTE);
+  const truncatedTitleNote =
+    "---\ntitle: Fix the refresh…\n---\n\nFix the refresh loop in auth\n";
+  expect(tidy(truncatedTitleNote, "handoffs")).toBe(truncatedTitleNote);
+});
+
+test("the content guard accepts a dropped repeated title and still rejects other changes", () => {
+  expect(isContentPreserved(REPEATED_TITLE_NOTE, SINGLE_TITLE_NOTE)).toBe(true);
+  expect(
+    isContentPreserved(
+      REPEATED_TITLE_NOTE,
+      "---\ntitle: Fix the refresh\n---\n\nother\n"
+    )
+  ).toBe(false);
+});
+
 test("the content guard accepts a lone CR against its LF output", () => {
   expect(isContentPreserved("a\rb\r", "a\nb\n")).toBe(true);
 });

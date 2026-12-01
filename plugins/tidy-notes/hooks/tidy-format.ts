@@ -26,6 +26,8 @@ const HTML_BLOCK_END: Record<string, string> = {
 const HARD_BREAK = / {2,}$/;
 const FILE_NAME = /^[a-z0-9]+([.-][a-z0-9]+)*\.md$/;
 const GENERATED_INDEX = "index.md";
+const TITLE_FIELD = /^title: (.+)$/;
+const TITLE_ONCE_STORE = "handoffs";
 const HEADED_STORES = ["handoffs", "project-notes", "small-plans"];
 
 const isBlank = (text: string) => text.trim() === "";
@@ -102,6 +104,15 @@ const splitFrontMatter = (allLines: string[]): FrontMatterSplit => {
         fields: lines.slice(1, closingIndex),
         body: lines.slice(closingIndex + 1),
       };
+};
+
+const dropRepeatedTitle = ({ fields, body }: FrontMatterSplit) => {
+  const title = (fields ?? [])
+    .map((field) => TITLE_FIELD.exec(field.trim())?.[1])
+    .find(Boolean);
+  const firstIndex = body.findIndex((line) => !isBlank(line));
+  const firstLine = (body[firstIndex] ?? "").replace(/^#+\s*/, "").trim();
+  return title && firstLine === title ? body.slice(firstIndex + 1) : body;
 };
 
 const blankLine = (): Line => ({
@@ -188,12 +199,12 @@ export const isContentPreserved = (before: string, after: string) => {
       .map((line) => line.trimEnd().replace(/^(\s*)[*+] /, "$1- "))
       .filter((line) => line !== "");
   const toParts = (text: string) => {
-    const { fields, body } = splitFrontMatter(text.split(/\r\n|\r|\n/));
+    const noteParts = splitFrontMatter(text.split(/\r\n|\r|\n/));
     return {
-      fields: toLines(fields ?? [])
+      fields: toLines(noteParts.fields ?? [])
         .sort()
         .join("\n"),
-      body: toLines(body).join("\n"),
+      body: toLines(dropRepeatedTitle(noteParts)).join("\n"),
     };
   };
   const beforeParts = toParts(before);
@@ -230,14 +241,19 @@ export const tidyNote = (
   storeName: string,
   fileName = ""
 ): TidyResult => {
-  const { fields, body } = splitFrontMatter(
+  const noteParts = splitFrontMatter(
     text
       .replace(/\r\n?/g, "\n")
       .replace(/(\n[ \t]*)+$/, "")
       .split("\n")
   );
+  const { fields } = noteParts;
   const hasFrontMatter = fields !== null;
-  const arranged = arrangeBody(body);
+  const arranged = arrangeBody(
+    storeName === TITLE_ONCE_STORE
+      ? dropRepeatedTitle(noteParts)
+      : noteParts.body
+  );
   const bodyText = trimTrailingSpace(arranged);
   const frontMatterText = hasFrontMatter
     ? ["---", ...arrangeFields(fields, storeName), "---"]

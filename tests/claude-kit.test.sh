@@ -2,7 +2,7 @@
 set -uo pipefail
 
 repository_root="$(cd "$(dirname "$0")/.." && pwd)"
-update_script="$repository_root/claude-kit-update"
+update_script="$repository_root/claude-kit"
 sandbox="$(mktemp -d)"
 trap 'rm -rf "$sandbox"' EXIT
 failures=0
@@ -85,7 +85,7 @@ run_update() {
     MARKETPLACES_JSON="$sandbox/marketplaces.json" CLAUDE_KIT_LINK_DIR="$link_directory" \
     CLAUDE_KIT_LEDGER_COMMAND="$sandbox/fake-ledger" LEDGER_CALLS="$ledger_calls" \
     CLAUDE_KIT_SYNC_DIR="$sandbox/sync" \
-    bash "$update_script" 2>&1
+    bash "$update_script" update 2>&1
 }
 
 expect() {
@@ -110,6 +110,10 @@ calls_in_order() {
 }
 
 echo '[]' > "$sandbox/marketplaces.json"
+mkdir -p "$link_directory"
+ln -s "$repository_root/claude-kit-update" "$link_directory/claude-kit-update"
+ln -s "$repository_root/claude-kit-doctor" "$link_directory/claude-kit-doctor"
+ln -s /elsewhere/claude-kit-other "$link_directory/claude-kit-other"
 output="$(run_update)"
 status=$?
 expect "a fresh machine exits 0" [ "$status" -eq 0 ]
@@ -129,8 +133,11 @@ expect "an available plugin of another marketplace is not installed" not_called 
 expect "claude-notes is linked onto the PATH folder" links_to claude-notes "$repository_root/notes-viewer/claude-notes"
 expect "claude-agent-models is linked onto the PATH folder" links_to claude-agent-models "$repository_root/agent-models/claude-agent-models"
 expect "claude-ledger is linked onto the PATH folder" links_to claude-ledger "$repository_root/plugins/harness/bin/claude-ledger"
-expect "claude-kit-update is linked onto the PATH folder" links_to claude-kit-update "$repository_root/claude-kit-update"
-expect "claude-kit-doctor is linked onto the PATH folder" links_to claude-kit-doctor "$repository_root/claude-kit-doctor"
+expect "claude-kit is linked onto the PATH folder" links_to claude-kit "$repository_root/claude-kit"
+expect "the claude-kit-update link from before the rename is removed" [ ! -L "$link_directory/claude-kit-update" ]
+expect "the claude-kit-doctor link from before the rename is removed" [ ! -L "$link_directory/claude-kit-doctor" ]
+expect "the removal names the new command" grep -qF "use claude-kit doctor instead" <<<"$output"
+expect "a link that points elsewhere is left alone" links_to claude-kit-other /elsewhere/claude-kit-other
 
 echo '[{"name": "claude-kit"}]' > "$sandbox/marketplaces.json"
 output="$(run_update)"
@@ -162,7 +169,7 @@ output="$(run_update)"
 status=$?
 expect "an updated plugin exits 0" [ "$status" -eq 0 ]
 expect "an updated plugin is recorded as a fix once" [ "$(grep -c '' "$ledger_calls")" -eq 1 ]
-expect "the fix names the update from and to versions" grep -qF -- "--fixed claude-kit-update: harness 0.1.0 to 0.2.0" "$ledger_calls"
+expect "the fix names the update from and to versions" grep -qF -- "--fixed claude-kit update: harness 0.1.0 to 0.2.0" "$ledger_calls"
 expect "the output names the updated plugin and its versions" grep -qxF "Updated harness from 0.1.0 to 0.2.0" <<<"$output"
 expect "the output leaves out plugins that were not updated" [ -z "$(grep -F memory <<<"$output")" ]
 expect "the output leaves out the per-plugin progress lines" [ -z "$(grep -E '^Updating .+@' <<<"$output")" ]
@@ -423,7 +430,7 @@ expect "only the missing tools are named as not synced" grep -qxF "Not on the PA
 
 copied_checkout="$sandbox/copied-checkout"
 mkdir -p "$copied_checkout"
-cp "$update_script" "$copied_checkout/claude-kit-update"
+cp "$update_script" "$copied_checkout/claude-kit"
 cat > "$sandbox/bin/git" <<'STUB'
 echo "git $*" >> "$CLAUDE_CALLS"
 if [ -n "${PULL_CHANGES_SCRIPT:-}" ] && [ ! -e "$PULL_CHANGES_SCRIPT.pulled" ]; then
@@ -433,12 +440,12 @@ if [ -n "${PULL_CHANGES_SCRIPT:-}" ] && [ ! -e "$PULL_CHANGES_SCRIPT.pulled" ]; 
   mv "$PULL_CHANGES_SCRIPT.new" "$PULL_CHANGES_SCRIPT"
 fi
 STUB
-update_script="$copied_checkout/claude-kit-update"
+update_script="$copied_checkout/claude-kit"
 output="$(PULL_CHANGES_SCRIPT="$update_script" run_update)"
 status=$?
-expect "a pull that changes claude-kit-update exits 0" [ "$status" -eq 0 ]
-expect "the pulled claude-kit-update takes over the run" grep -qxF "the pulled script ran" <<<"$output"
-expect "the takeover is announced" grep -qF "claude-kit-update itself changed" <<<"$output"
+expect "a pull that changes claude-kit exits 0" [ "$status" -eq 0 ]
+expect "the pulled claude-kit takes over the run" grep -qxF "the pulled script ran" <<<"$output"
+expect "the takeover is announced" grep -qF "claude-kit itself changed" <<<"$output"
 expect "the plugins are updated once, by the pulled script" [ "$(grep -cxF "plugin marketplace update claude-kit" "$claude_calls")" -eq 1 ]
 mkdir -p "$copied_checkout/.pi"
 echo '{"packages":["claude-kit/handoff"]}' > "$copied_checkout/.pi/settings.json"
@@ -447,4 +454,18 @@ status=$?
 expect "a checkout that still has project-level pi settings exits 1" [ "$status" -eq 1 ]
 expect "the leftover project-level pi settings are named with what to do" \
   grep -qxF "Failed: delete $(cd "$copied_checkout" && pwd -P)/.pi: inside this checkout pi runs its old packages instead of the updated ones" <<<"$output"
+output="$(bash "$repository_root/claude-kit" 2>&1)"
+expect "claude-kit with no command exits 2" [ $? -eq 2 ]
+expect "claude-kit with no command lists its commands" grep -qE "^  update +" <<<"$output"
+output="$(bash "$repository_root/claude-kit" help 2>&1)"
+expect "claude-kit help exits 0" [ $? -eq 0 ]
+expect "claude-kit help lists doctor" grep -qE "^  doctor +" <<<"$output"
+
+update_script="$repository_root/claude-kit-update"
+output="$(PATH="$sandbox/bin:$PATH" CLAUDE_CALLS="$claude_calls" PLUGINS_JSON="$sandbox/plugins.json" \
+  MARKETPLACES_JSON="$sandbox/marketplaces.json" CLAUDE_KIT_LINK_DIR="$link_directory" \
+  CLAUDE_KIT_LEDGER_COMMAND="$sandbox/fake-ledger" LEDGER_CALLS="$ledger_calls" \
+  CLAUDE_KIT_SYNC_DIR="$sandbox/sync" bash "$update_script" 2>&1)"
+expect "the old claude-kit-update hands over to claude-kit update" grep -qF "Start a new Claude Code session" <<<"$output"
+
 [ "$failures" -eq 0 ] || exit 1

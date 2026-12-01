@@ -70,7 +70,7 @@ The tool refuses a plan, and names every problem at once, when:
 ~/.local/share/small-plans/<project>/<set>/index.md
 ```
 
-Plans used to live in `~/.claude/small-plans`; `claude-kit-update` moves that folder to `~/.local/share/small-plans` after updating plugins, leaving any project folder that already exists at the new path in place.
+Plans used to live in `~/.claude/small-plans`; `claude-kit update` moves that folder to `~/.local/share/small-plans` after updating plugins, leaving any project folder that already exists at the new path in place.
 
 - `<project>` is a folder named after what the work is about. You never have to name it, and it need not be a repository: it can be a new folder for the topic at hand
 - Claude is shown the folders that exist and picks from the work being planned, not from the folder the session started in. A folder that exists and fits usually wins; when none fits it gives a repository or a new topic name

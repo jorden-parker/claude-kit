@@ -48,7 +48,7 @@ A handoff can hinge on decisions only you can make. Before the recap is written,
 
 - The session's own model judges because it sees the whole session, where the recap writer gets the last 40 messages. Its turn stays short: it asks, then replies with one line per question
 - An answer goes to the writer as a decision. The writer puts it into the recap in its own words, where it belongs (the goal, or as context or a constraint), so the handoff holds no question-and-answer lines
-- A question you do not answer stays under `Open questions for the user:`
+- A question you do not answer stays under `## Open questions for the user`
 - Interrupting that turn cancels the handoff
 - With Recap writer set to `conversation`, the session's own model asks and writes the recap in one turn
 - A host without conversation turns (Qwen Code, pi, OpenCode) asks nothing: there the recap lists what is open
@@ -66,7 +66,7 @@ Each handoff is one file:
 - When its pick is the session's own folder, the handoff is saved there with no question. Otherwise /handoff asks "Where should this handoff be filed?" and offers its picks, new folders marked, with the session's own folder last. You can type another name. Dismiss the question and the first pick is used
 - The session's own folder is the repository the session is in, not the folder. A linked worktree, or a worktree of a bare repository (`thing.git`, `thing/.bare`), files its handoffs with the repository it belongs to, so every worktree of one repository shares one list. This needs git 2.31 or newer; outside git, or with an older git, the project is the working directory's own name, except inside `<repo>/.claude/worktrees/<name>`, which files under `<repo>`. `/project-notes audit` moves handoffs an older version saved under a worktree's name
 - Ids count up per folder. `list` and `resume` look at the session's own folder; add `--topic <name>` for another one. The reply to `/handoff save` gives the exact resume command
-- The file starts with front matter (`title`, `project`, `created`, `cwd`, `focus`), then the recap. The title is the recap's first line, which the recap writer keeps to a short name of the work, and the file name is made from it. Below the title and `Folder:` lines, the recap writer is told to put each repository name, file name, path, command and other code or file reference in backticks. Edit or delete the files freely
+- The file starts with front matter (`title`, `project`, `created`, `cwd`, `focus`), then the recap without its title line. The title is the recap's first line, which the recap writer keeps to a short name of the work, and the file name is made from it. It is saved in the front matter only, so `claude-notes` shows it once; `list` and `resume` read it from there and put it back above the recap. Files saved by older versions hold the title in the body too: `/tidy-notes apply` (the `tidy-notes` plugin) removes the repeat. Below the title and `Folder:` lines, the recap writer is told to put each repository name, file name, path, command and other code or file reference in backticks. Edit or delete the files freely
 - Set `HANDOFFS_DIR` to keep them somewhere else
 - Handoffs that earlier versions kept in the plugin store are written out as files the first time `/handoff` runs. The `.claude/handoffs/` files that `--save` used to write inside a project are no longer written; the ones already there are left alone
 
@@ -77,6 +77,26 @@ Run `claude-notes` in a terminal to browse every saved note in the browser. See 
 ## How the recap is written
 
 The recap uses the last 40 messages of the conversation. Nothing beyond the conversation is added. With no messages it says "Nothing to recap yet."
+
+Every recap has the same shape, so it reads the same in the composer and in `claude-notes`:
+
+```
+<title, 60 characters at most>
+
+<one or two sentences: what the work is and where it stands>
+
+## Goal
+
+## Done
+
+## Still open
+
+## Files and commands
+
+## Open questions for the user
+```
+
+Goal is a sentence or two; the other sections are short bullets, one fact each. A section with nothing to say is left out.
 
 When the composer cannot take the text (a headless run, or a dialog holding the keys), the recap is copied to the clipboard and printed instead. The recap is also handed to the model as hidden context, so a follow-up question about it refers to the recap.
 

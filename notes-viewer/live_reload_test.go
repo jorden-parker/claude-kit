@@ -62,6 +62,31 @@ func TestLiveReloadStreamSendsReloadWhenThePageChanges(t *testing.T) {
 		t.Fatalf("content type was %q", contentType)
 	}
 
+	eventLines := make(chan string)
+	go func() {
+		scanner := bufio.NewScanner(response.Body)
+		for scanner.Scan() {
+			if strings.HasPrefix(scanner.Text(), "data:") {
+				eventLines <- scanner.Text()
+			}
+		}
+	}()
+	readEventLine := func(moment string) string {
+		select {
+		case line := <-eventLines:
+			return line
+		case <-time.After(3 * time.Second):
+			t.Fatalf("no event %s", moment)
+			return ""
+		}
+	}
+
+	firstLine := readEventLine("when the tab connected")
+	servedPage := requestPage("localhost:4000", "/").Body.String()
+	if !strings.Contains(servedPage, `"`+strings.TrimPrefix(firstLine, "data: ")+`"`) {
+		t.Fatalf("the page does not hold the version %q the stream names, so a tab left open from an older page cannot tell it is stale", firstLine)
+	}
+
 	later := time.Now().Add(2 * time.Second)
 	if err := os.WriteFile(filepath.Join(sourceDirectory, "index.html"), []byte("<html><body>second</body></html>"), 0o644); err != nil {
 		t.Fatal(err)
@@ -69,23 +94,7 @@ func TestLiveReloadStreamSendsReloadWhenThePageChanges(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(sourceDirectory, "index.html"), later, later); err != nil {
 		t.Fatal(err)
 	}
-
-	receivedLine := make(chan string)
-	go func() {
-		scanner := bufio.NewScanner(response.Body)
-		for scanner.Scan() {
-			if strings.HasPrefix(scanner.Text(), "data:") {
-				receivedLine <- scanner.Text()
-				return
-			}
-		}
-	}()
-	select {
-	case line := <-receivedLine:
-		if line != "data: reload" {
-			t.Fatalf("event was %q", line)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("no reload event after the page changed")
+	if changedLine := readEventLine("after the page changed"); changedLine == firstLine {
+		t.Fatalf("the event after a change still named the old version %q", changedLine)
 	}
 }

@@ -301,7 +301,7 @@ func TestPageHasResizableSidebarAndTitleThatFillsItsLine(t *testing.T) {
 		`id="sidebar-resizer"`,
 		`role="separator"`,
 		"setPointerCapture",
-		"min(var(--sidebar-width), 50vw)",
+		"min(var(--sidebar-width), 100vw - 240px)",
 		"text-wrap: pretty;\n        overflow-wrap: anywhere;",
 	} {
 		if !strings.Contains(page, expected) {
@@ -328,6 +328,30 @@ func TestPageCollapsesFoldersRemembersLastNoteAndFitsSidebar(t *testing.T) {
 		}
 	}
 	for _, forbidden := range []string{"claude-notes:collapsed", "collapsedKeys"} {
+		if strings.Contains(page, forbidden) {
+			t.Errorf("page still has %q", forbidden)
+		}
+	}
+}
+
+func TestPageFitsEveryRowAndChangesPlanStatus(t *testing.T) {
+	seedNotes(t)
+
+	page := requestPage("localhost:4000", "/").Body.String()
+	for _, expected := range []string{
+		"innerWidth - NARROWEST_NOTE_WIDTH",
+		`querySelectorAll("a[data-project][hidden], .group-heading[hidden]")`,
+		"Math.max(0, ...cutOffWidths) + 1",
+		"status-select",
+		"PLAN_STATUS_LINES",
+		`"small-plans": { pattern: /^status: .*$/m`,
+		`brainstorm: { pattern: /^- Status:.*$/m`,
+	} {
+		if !strings.Contains(page, expected) {
+			t.Errorf("page is missing %q", expected)
+		}
+	}
+	for _, forbidden := range []string{"50vw", "aria-valuemax=\"640\""} {
 		if strings.Contains(page, forbidden) {
 			t.Errorf("page still has %q", forbidden)
 		}

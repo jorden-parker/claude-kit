@@ -19,7 +19,7 @@
       body {
         margin: 0;
         display: grid;
-        grid-template-columns: min(var(--sidebar-width), 50vw) minmax(0, 1fr);
+        grid-template-columns: min(var(--sidebar-width), 100vw - 240px) minmax(0, 1fr);
         grid-template-areas: "sidebar note";
         height: 100vh;
         height: 100dvh;
@@ -1078,6 +1078,7 @@
         textarea,
         .note-filter,
         .project-switcher,
+        .status-select,
         .editor input {
           font-size: 16px;
         }
@@ -1211,14 +1212,14 @@
         user-select: none;
         -webkit-user-select: none;
       }
-      /* an 8px grab area centred on the sidebar's border; the visible line is 2px */
+      /* a 12px grab area centred on the sidebar's border; the visible line is 2px */
       .sidebar-resizer {
         position: fixed;
         top: 0;
         bottom: 0;
-        left: calc(min(var(--sidebar-width), 50vw) - 4px);
+        left: calc(min(var(--sidebar-width), 100vw - 240px) - 6px);
         z-index: 3;
-        width: 8px;
+        width: 12px;
         cursor: col-resize;
         touch-action: none;
       }
@@ -1228,7 +1229,7 @@
       .sidebar-resizer::after {
         content: "";
         position: absolute;
-        inset: 0 3px;
+        inset: 0 5px;
         background: var(--muted);
         opacity: 0;
         transition: opacity 150ms ease;
@@ -1253,7 +1254,7 @@
       }
       @media (pointer: coarse) {
         .sidebar-resizer {
-          left: calc(min(var(--sidebar-width), 50vw) - 12px);
+          left: calc(min(var(--sidebar-width), 100vw - 240px) - 12px);
           width: 24px;
         }
         .sidebar-resizer::after {
@@ -1293,7 +1294,12 @@
         -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
         mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
       }
-      .project-switcher {
+      .status-switcher {
+        width: auto;
+        height: 32px;
+      }
+      .project-switcher,
+      .status-select {
         width: 100%;
         height: 100%;
         padding: 0 28px 0 7px;
@@ -1307,7 +1313,8 @@
         font-weight: 500;
         text-overflow: ellipsis;
       }
-      .project-switcher:focus-visible {
+      .project-switcher:focus-visible,
+      .status-select:focus-visible {
         outline: 2px solid var(--focus);
         outline-offset: 1px;
         box-shadow: none;
@@ -1316,6 +1323,9 @@
         nav {
           --row: 44px;
           --top-row: 44px;
+        }
+        .status-switcher {
+          height: 44px;
         }
       }
       /* two-line rows (title + caption + bar) keep their content in a fixed 4px frame */
@@ -1491,7 +1501,7 @@
     <div class="backdrop" hidden></div>
     <button id="sidebar-open" class="icon-button sidebar-open" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Open sidebar" hidden></button>
     <nav id="sidebar" aria-label="All notes"></nav>
-    <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="Resize sidebar" aria-valuemin="200" aria-valuemax="640" tabindex="0"></div>
+    <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="Resize sidebar" aria-valuemin="200" tabindex="0"></div>
     <main id="note" tabindex="-1" aria-busy="true">
       <p class="empty" role="status">Loading notes…</p>
     </main>
@@ -1883,7 +1893,7 @@
 
       const SIDEBAR_WIDTH_STORAGE_KEY = "claude-notes:sidebar-width";
       const NARROWEST_SIDEBAR_WIDTH = Number(sidebarResizer.getAttribute("aria-valuemin"));
-      const WIDEST_SIDEBAR_WIDTH = Number(sidebarResizer.getAttribute("aria-valuemax"));
+      const NARROWEST_NOTE_WIDTH = 240;
       const USUAL_SIDEBAR_WIDTH = 256;
       const SIDEBAR_WIDTH_KEY_STEP = 16;
       let sidebarWidth = USUAL_SIDEBAR_WIDTH;
@@ -1898,7 +1908,9 @@
       };
 
       const setSidebarWidth = (width) => {
-        sidebarWidth = Math.round(Math.min(Math.max(width, NARROWEST_SIDEBAR_WIDTH), WIDEST_SIDEBAR_WIDTH));
+        const widestSidebarWidth = Math.max(NARROWEST_SIDEBAR_WIDTH, innerWidth - NARROWEST_NOTE_WIDTH);
+        sidebarWidth = Math.round(Math.min(Math.max(width, NARROWEST_SIDEBAR_WIDTH), widestSidebarWidth));
+        sidebarResizer.setAttribute("aria-valuemax", widestSidebarWidth);
         document.documentElement.style.setProperty("--sidebar-width", `${sidebarWidth}px`);
         sidebarResizer.setAttribute("aria-valuenow", sidebarWidth);
         try {
@@ -1923,10 +1935,14 @@
       const fitSidebarToContents = () => {
         document.body.dataset.resizing = "";
         setSidebarWidth(NARROWEST_SIDEBAR_WIDTH);
+        sidebar.querySelectorAll("a[data-project][hidden], .group-heading[hidden]").forEach((row) => {
+          row.hidden = false;
+        });
         const cutOffWidths = [...sidebar.querySelectorAll("a[data-depth], a small, .note-title, .collapse-toggle > span")].map(
           (row) => row.scrollWidth - row.clientWidth
         );
-        setSidebarWidth(NARROWEST_SIDEBAR_WIDTH + Math.max(0, ...cutOffWidths));
+        applySidebarVisibility();
+        setSidebarWidth(NARROWEST_SIDEBAR_WIDTH + Math.max(0, ...cutOffWidths) + 1);
         sidebar.getBoundingClientRect();
         delete document.body.dataset.resizing;
       };
@@ -1937,7 +1953,7 @@
           ArrowLeft: sidebarWidth - SIDEBAR_WIDTH_KEY_STEP,
           ArrowRight: sidebarWidth + SIDEBAR_WIDTH_KEY_STEP,
           Home: NARROWEST_SIDEBAR_WIDTH,
-          End: WIDEST_SIDEBAR_WIDTH,
+          End: Infinity,
         };
         if (!(event.key in widthByKey)) return;
         event.preventDefault();
@@ -2180,6 +2196,36 @@
         return empty;
       };
 
+      const PLAN_STATUSES = ["pending", "in-progress", "done", "blocked"];
+
+      const PLAN_STATUS_LINES = {
+        "small-plans": { pattern: /^status: .*$/m, formatLine: (status) => `status: ${status}` },
+        brainstorm: { pattern: /^- Status:.*$/m, formatLine: (status) => `- Status: ${status}` },
+      };
+
+      const createStatusSelect = (selectedSection, selectedEntry) => {
+        const statusLine = PLAN_STATUS_LINES[selectedSection.id];
+        const switcher = createElement("div", "", "switcher status-switcher");
+        const select = createElement("select", "", "status-select");
+        select.setAttribute("aria-label", "Status");
+        select.append(...PLAN_STATUSES.map((status) => new Option(formatFixedLabel(status), status)));
+        select.value = readStatus(selectedEntry);
+        select.addEventListener("change", async () => {
+          select.disabled = true;
+          try {
+            const planText = selectedEntry.source.replace(statusLine.pattern, statusLine.formatLine(select.value));
+            await sendChange("PUT", buildNoteUrl(selectedSection.id, selectedEntry.path), planText);
+            showToast(`Status set to ${formatFixedLabel(select.value)}.`);
+          } catch (error) {
+            showToast(describeFailure("change the status", error), "error");
+          }
+          await loadSections();
+          entryArea.querySelector(".status-select")?.focus();
+        });
+        switcher.append(select);
+        return switcher;
+      };
+
       const createEntryHeader = (selectedSection, selectedEntry) => {
         const noun = SECTION_VIEWS[selectedSection.id].noun;
         const capitalNoun = noun[0].toUpperCase() + noun.slice(1);
@@ -2191,6 +2237,7 @@
             createButton(`Delete ${capitalNoun}`, "trash", "button quiet-danger", () => deleteEntry(selectedSection, selectedEntry))
           );
         }
+        if (PLAN_STATUS_LINES[selectedSection.id]) actions.prepend(createStatusSelect(selectedSection, selectedEntry));
         const title = createElement("h1", formatEntryTitle(selectedSection, selectedEntry));
         header.append(title, createCreatedLine(selectedEntry), actions);
         return header;

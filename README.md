@@ -70,6 +70,9 @@ claude-notes small-plans      # opens on one section: handoffs, project-notes, s
 - It is a Go program, built on first run and again after the viewer changes, so it needs Go: `brew install go`
 - On a machine with only the marketplace, link `~/.claude/plugins/marketplaces/claude-kit/notes-viewer/claude-notes` instead
 - Every note and plan has Edit and Delete buttons. A small plan set's heading adds a plan to the set or deletes the whole set. Each delete asks first and can't be undone
+- A small plan or brainstorm plan has a Status menu beside its buttons: pending, in progress, done or blocked. It rewrites the plan's status line and the set's `index.md`
+- Drag the sidebar's right edge to resize it, or double-click the edge to fit the longest title in the section, closed folders included. It always leaves 240px for the note
+- Folders start closed, and the page reopens the note read last
 - The editor's Project field moves a handoff, project note or small plan to another project. A handoff takes the next free number there, a project note gets `-2` when its name is taken, and a small plan keeps its set and number (refused if that number is taken). Brainstorm plans don't move: each run's `index.md` lists its plans
 - A project heading's pencil renames that project's folder in every section and rewrites each note's `project:` line. It is refused when the name is empty, the same, has characters other than letters, digits, `.`, `-` and `_`, or is already taken in any section. Sessions in a repo still write to the folder named after the repo, so rename the repo folder too or new notes land under the old name
 - A save is refused, with every problem listed, unless the text follows its section's format. The rules live in `noteFormats` in `notes-viewer/note_format.go` and match what each plugin writes:

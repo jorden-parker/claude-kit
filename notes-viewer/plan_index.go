@@ -72,3 +72,28 @@ func rewritePlanIndex(layout sectionLayout, setFolder string) {
 	}, rows...)
 	os.WriteFile(indexPath, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 }
+
+var runIndexRowPattern = regexp.MustCompile(`(?m)^(\|[^|\n]*\|[ \t]*\[.*\]\(([^)\s]+)/plan\.md\)[ \t]*\|)[ \t]*[^|\n]*?[ \t]*\|`)
+
+func copyPlanStatusIntoRunIndex(layout sectionLayout, planPath string, planText string) {
+	status := statusLinePattern.FindStringSubmatch(planText)
+	if !layout.HasEntryFolder || status == nil {
+		return
+	}
+	planFolder := filepath.Dir(planPath)
+	indexPath := filepath.Join(filepath.Dir(planFolder), planIndexFileName)
+	indexText, err := os.ReadFile(indexPath)
+	if err != nil {
+		return
+	}
+	updatedIndexText := runIndexRowPattern.ReplaceAllStringFunc(string(indexText), func(row string) string {
+		rowParts := runIndexRowPattern.FindStringSubmatch(row)
+		if rowParts[2] != filepath.Base(planFolder) {
+			return row
+		}
+		return rowParts[1] + " " + strings.TrimSpace(status[1]) + " |"
+	})
+	if updatedIndexText != string(indexText) {
+		os.WriteFile(indexPath, []byte(updatedIndexText), 0o644)
+	}
+}

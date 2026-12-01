@@ -2649,6 +2649,67 @@ test("pressing Whole set in the pane builds the whole set", async ($, on) => {
   expect(submittedPrompts[0]).toContain(SET_FOLDER);
 });
 
+const SOLO_RULE = "start no agent to implement or review";
+
+test("/small-plans build solo has the session implement and review every plan itself", async ($, on) => {
+  const { reply, submittedPrompts } = await runCommand($, on, "build solo", {
+    [STANDALONE_SET_PLAN]: "status: pending",
+  });
+
+  expect(submittedPrompts[0]).toContain(SET_FOLDER);
+  expect(submittedPrompts[0]).toContain(SOLO_RULE);
+  expect(submittedPrompts[0]).toContain(
+    "Implement the plan yourself in the worktree"
+  );
+  expect(submittedPrompts[0]).toContain("Review the work yourself");
+  expect(submittedPrompts[0]).not.toContain("small-plan-implementer");
+  expect(submittedPrompts[0]).not.toContain("small-plan-reviewer");
+  expect(submittedPrompts[0]).toContain(START_TOOL);
+  expect(submittedPrompts[0]).toContain(CHECK_TOOL);
+  expect(submittedPrompts[0]).toContain(FINISH_TOOL);
+  expect(reply).toMatchObject({
+    text: expect.stringContaining("without agents"),
+  });
+});
+
+test("/small-plans build with a set, an order and solo builds that one plan without agents", async ($, on) => {
+  const { submittedPrompts } = await runCommand(
+    $,
+    on,
+    "build dark-mode 2 solo",
+    THREE_PLAN_SET
+  );
+
+  expect(submittedPrompts[0]).toContain(
+    `Build only the plan at ${SET_FOLDER}/02-store-the-choice.md`
+  );
+  expect(submittedPrompts[0]).toContain(SOLO_RULE);
+});
+
+test("/small-plans build solo keeps solo through the plan picker", async ($, on) => {
+  trackPane(on, true);
+  const { submittedPrompts, clock } = await runCommand(
+    $,
+    on,
+    "build solo",
+    SIX_PLAN_SET
+  );
+  const drawing = await mountPicker($);
+
+  await drawing.press({ key: "pick-Whole set" });
+  await clock.settle();
+
+  expect(submittedPrompts[0]).toContain(SOLO_RULE);
+});
+
+test("/small-plans build without solo starts the implementer and reviewer agents", async ($, on) => {
+  const { submittedPrompts } = await runCommand($, on, "build", {
+    [STANDALONE_SET_PLAN]: "status: pending",
+  });
+
+  expect(submittedPrompts[0]).not.toContain(SOLO_RULE);
+});
+
 const FIVE_SETS = Object.fromEntries(
   [21, 22, 23, 24, 25].map((day) => [
     `${PROJECT_FOLDER}/2026-11-${day}-1000-set-${day}/01-alpha.md`,

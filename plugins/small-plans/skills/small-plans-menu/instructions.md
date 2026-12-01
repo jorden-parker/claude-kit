@@ -21,6 +21,8 @@ When every plan is saved, reply with one line per plan (order, kind, title, the 
 
 ## Build the plans
 
+When the last word of the arguments is `solo`, leave it out of the words counted below and build every plan yourself, whatever its level: start no agent to implement or review. In step 2 do the plan's steps yourself in the worktree, in step 3 fix a failing line yourself, and in place of step 4 review the diff yourself against each step and each line of the plan's `## Review` section and fix what the work does not do. Then call mcp__small-plans__check_small_plan again when you changed a file, and go to step 5.
+
 The set is the folder named by the second word of the arguments under ~/.local/share/small-plans/<project>/, or the newest set with plans not done when no name is given. Call `mcp__small-plans__list_small_plans` to find it and its plans not done, then use its folder, the plan the third word picks (every plan when it is empty) and one line per plan not done in the places marked below.
 
 Build the plans in <set folder>, in the order listed below. A plan waits until every plan it depends on is done. For detailed plans coordinate the full worker/reviewer flow below. For direct and standard plans follow the planning-level instructions at the end instead. A plan's status changes through mcp__small-plans__start_small_plan, mcp__small-plans__finish_small_plan and, for blocked, mcp__small-plans__set_small_plan_status; never edit index.md or a status line by hand. Load those three tools and mcp__small-plans__check_small_plan with one ToolSearch call.

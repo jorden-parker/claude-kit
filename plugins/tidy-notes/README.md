@@ -24,9 +24,10 @@ Protected lines are never changed, and no rule below applies inside them: fenced
 - `*` and `+` bullets become `-`; thematic breaks such as `* * *` stay.
 - Front matter is the top block only when line 1 is `---`, line 2 looks like `key:` and a closing `---` follows; otherwise it is body. Inside it: blank lines removed and keys reordered only when every non-blank line is a single-line `key: value` (not `|` or `>` block scalars); otherwise its lines stay as they are. Either way there is exactly one blank line after the closing `---`.
 - Key order: handoffs `title, project, created, cwd, focus`; project-notes `title, project, created, category, source`; unknown keys follow in their original order. Other stores keep their order.
+- In handoffs, a first body line that repeats the front matter `title` word for word (plain or as a heading) is removed, so the title is recorded once. Older versions of `handoff` saved it in both places, and `claude-notes` showed it twice. A title that was cut short with `…` is not a repeat and is left alone.
 - Running it twice gives the same text as once.
 
-Before a write, the old and new text are split into front matter and body the same way. Blank lines are dropped and trailing whitespace ignored (leading indentation counts), and a leading `*` or `+` bullet counts as `-`. The body lines must be equal in the same order and the front matter lines equal as a sorted list. If not, the file is skipped and reported as a problem.
+Before a write, the old and new text are split into front matter and body the same way. Blank lines are dropped and trailing whitespace ignored (leading indentation counts), a leading `*` or `+` bullet counts as `-`, and a first body line that repeats the front matter `title` is left out of both. The body lines must be equal in the same order and the front matter lines equal as a sorted list. If not, the file is skipped and reported as a problem.
 
 ## Problems
 

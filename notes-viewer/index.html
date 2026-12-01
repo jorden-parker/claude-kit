@@ -19,7 +19,7 @@
       body {
         margin: 0;
         display: grid;
-        grid-template-columns: min(var(--sidebar-width), 100vw - 240px) minmax(0, 1fr);
+        grid-template-columns: var(--sidebar-shown-width) minmax(0, 1fr);
         grid-template-areas: "sidebar note";
         height: 100vh;
         height: 100dvh;
@@ -1217,7 +1217,7 @@
         position: fixed;
         top: 0;
         bottom: 0;
-        left: calc(min(var(--sidebar-width), 100vw - 240px) - 6px);
+        left: calc(var(--sidebar-shown-width) - 6px);
         z-index: 3;
         width: 12px;
         cursor: col-resize;
@@ -1254,7 +1254,7 @@
       }
       @media (pointer: coarse) {
         .sidebar-resizer {
-          left: calc(min(var(--sidebar-width), 100vw - 240px) - 12px);
+          left: calc(var(--sidebar-shown-width) - 12px);
           width: 24px;
         }
         .sidebar-resizer::after {
@@ -1359,6 +1359,8 @@
         --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.08);
         --radius: 6px;
         --sidebar-width: 256px;
+        /* the note keeps at least 600px, so a narrow window shows a narrower sidebar than the saved width */
+        --sidebar-shown-width: min(var(--sidebar-width), max(200px, 100vw - 600px));
         --sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
         --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
         --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -1893,7 +1895,7 @@
 
       const SIDEBAR_WIDTH_STORAGE_KEY = "claude-notes:sidebar-width";
       const NARROWEST_SIDEBAR_WIDTH = Number(sidebarResizer.getAttribute("aria-valuemin"));
-      const NARROWEST_NOTE_WIDTH = 240;
+      const NARROWEST_NOTE_WIDTH = 600;
       const USUAL_SIDEBAR_WIDTH = 256;
       const SIDEBAR_WIDTH_KEY_STEP = 16;
       let sidebarWidth = USUAL_SIDEBAR_WIDTH;
@@ -1907,12 +1909,13 @@
         }
       };
 
+      const readWidestSidebarWidth = () => Math.max(NARROWEST_SIDEBAR_WIDTH, innerWidth - NARROWEST_NOTE_WIDTH);
+
       const setSidebarWidth = (width) => {
-        const widestSidebarWidth = Math.max(NARROWEST_SIDEBAR_WIDTH, innerWidth - NARROWEST_NOTE_WIDTH);
-        sidebarWidth = Math.round(Math.min(Math.max(width, NARROWEST_SIDEBAR_WIDTH), widestSidebarWidth));
-        sidebarResizer.setAttribute("aria-valuemax", widestSidebarWidth);
+        sidebarWidth = Math.round(Math.max(width, NARROWEST_SIDEBAR_WIDTH));
+        sidebarResizer.setAttribute("aria-valuemax", readWidestSidebarWidth());
         document.documentElement.style.setProperty("--sidebar-width", `${sidebarWidth}px`);
-        sidebarResizer.setAttribute("aria-valuenow", sidebarWidth);
+        sidebarResizer.setAttribute("aria-valuenow", Math.min(sidebarWidth, readWidestSidebarWidth()));
         try {
           localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, sidebarWidth);
         } catch (error) {
@@ -1949,11 +1952,12 @@
 
       sidebarResizer.addEventListener("dblclick", fitSidebarToContents);
       sidebarResizer.addEventListener("keydown", (event) => {
+        const shownSidebarWidth = Math.min(sidebarWidth, readWidestSidebarWidth());
         const widthByKey = {
-          ArrowLeft: sidebarWidth - SIDEBAR_WIDTH_KEY_STEP,
-          ArrowRight: sidebarWidth + SIDEBAR_WIDTH_KEY_STEP,
+          ArrowLeft: shownSidebarWidth - SIDEBAR_WIDTH_KEY_STEP,
+          ArrowRight: shownSidebarWidth + SIDEBAR_WIDTH_KEY_STEP,
           Home: NARROWEST_SIDEBAR_WIDTH,
-          End: Infinity,
+          End: readWidestSidebarWidth(),
         };
         if (!(event.key in widthByKey)) return;
         event.preventDefault();

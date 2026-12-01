@@ -177,7 +177,7 @@ Vague wording is refused outside code fences: ${BANNED_PHRASES.join(", ")}. Say 
 const PROJECT_PROPERTY = {
   type: "string",
   description:
-    "The repository the plan changes, as an absolute folder path that is resolved to its repository. A plain name is used as given, for a topic that is not a repository. Leave it out when the plan is for the working directory's repository.",
+    "The folder the plan is filed under, chosen from what the work is about. A plain name is used as given: a folder that exists, or a new one for a topic that is not a repository. An absolute folder path is resolved to its repository's name. Leave it out when the plan is for the working directory's repository.",
 };
 const KIND_DESCRIPTION =
   "feature: new behaviour. fix: a bug. refactor: same behaviour, better code. test: tests only. docs: documentation only. chore: tooling, config, releases.";
@@ -384,6 +384,15 @@ const resolveRequestedProjectFolder = async (
       ? toProjectName(requestedProject)
       : await resolveProjectName(engine, requestedProject);
   return `${await resolvePlansRoot(engine)}/${projectName}`;
+};
+
+const describeProjectFolders = async (engine: EngineInterface) => {
+  const folderNames = (
+    await engine.fs.list(await resolvePlansRoot(engine)).catch(() => [])
+  )
+    .filter((entry) => entry.kind === "dir")
+    .map((entry) => entry.name);
+  return `${folderNames.length > 0 ? `Folders that exist: ${folderNames.join(", ")}.` : "No folder exists yet."} The working directory's repository is filed as ${await resolveProjectName(engine)}.`;
 };
 
 const resolveHandoffsRoot = async (engine: EngineInterface) =>
@@ -1360,7 +1369,8 @@ const askClaude = (engine: EngineInterface, instruction: string) => {
 const composePlanInstruction = (
   workSource: string,
   setRule: string,
-  laterNotes: string[]
+  laterNotes: string[],
+  folderNote: string
 ) =>
   [
     workSource,
@@ -1368,7 +1378,7 @@ const composePlanInstruction = (
     `1. List the work that is still left. Check each item against the project as it is now (the files it names, the recent commits) and drop what is already done. If nothing is left, say so and stop.
 2. Split that work into plans. A plan is one change that a small model can implement in one sitting and a second small model can review in one read: one goal, at most ${MAX_STEPS} steps, few files. Work that needs more becomes two plans. Leave out work that waits on a decision only the user can make.
 3. Declare the dependency order: number the plans from 1 so that each one needs earlier plans only, and its number is its place in the build order.
-4. Save each plan with one ${QUALIFIED_WRITE_TOOL_NAME} call: set ${setRule}, its order from 1, a title under 10 words, its kind, depends_on with the orders of the plans it needs ([] when it needs none), and its body. Set "project" from the work being planned (the files, services and repositories it names), not from the working directory; when it could be more than one repository, ask the user with AskUserQuestion, listing the candidate folders, before saving.`,
+4. Save each plan with one ${QUALIFIED_WRITE_TOOL_NAME} call: set ${setRule}, its order from 1, a title under 10 words, its kind, depends_on with the orders of the plans it needs ([] when it needs none), and its body. Set "project" to the folder the plans are filed under, and choose it yourself: the user never has to name it. Judge it from the work being planned (the files, services and repositories it names), not from the working directory, and it need not be a repository. ${folderNote} A folder that exists and fits the work is usually right. When none fits, give the repository's absolute folder path, or for work that is not about one repository a new name of one to three lowercase words joined by hyphens for the topic at hand. When the working directory's repository is the only folder that fits, save there without asking. Otherwise ask the user with AskUserQuestion before saving the first plan: offer the folders you think fit, the best first, say which ones are new, and put the working directory's repository last. Use the answer for every plan of the set.`,
     `Load ${QUALIFIED_WRITE_TOOL_NAME} before you draft the first plan: its description states the shape every plan body must have, and the tool refuses a body that breaks it.`,
     `The plugin writes ${INDEX_FILE_NAME} in the set folder, listing every plan with its order, kind, status and dependencies, and rewrites it each time a plan is saved, edited with Edit or Write, or changes status. Never write or edit ${INDEX_FILE_NAME} yourself, and change a saved plan with ${QUALIFIED_UPDATE_TOOL_NAME}, or Edit for a wording fix, never with a shell command, so the index stays true.`,
     ...laterNotes,
@@ -1560,7 +1570,7 @@ const renameSmallPlanSet = async (
 const NEW_SET_RULE =
   'a name you choose for this work: 2 to 5 lowercase words joined by hyphens that say what the work delivers, such as dark-mode-toggle. Take it from the work itself, never from the wording of the request: when the user says "plan this", name what "this" is. Use the same name for every plan; the tool puts the date and time in front';
 
-const planWork = (engine: EngineInterface, requestedWork: string) => {
+const planWork = async (engine: EngineInterface, requestedWork: string) => {
   askClaude(
     engine,
     composePlanInstruction(
@@ -1568,7 +1578,8 @@ const planWork = (engine: EngineInterface, requestedWork: string) => {
         ? `Plan this work as small plans: ${requestedWork}\n\nTake what you need to know from this conversation and from the project.`
         : "Plan the work this conversation still leaves to do, as small plans. Take it from what was asked for and agreed in this conversation and is not done yet.",
       NEW_SET_RULE,
-      []
+      [],
+      await describeProjectFolders(engine)
     )
   );
   return { text: "Planning the work as small plans…" };
@@ -1806,7 +1817,8 @@ const splitHandoff = async (
             ]
           : []),
         ...(extraContext ? [`From the user: ${extraContext}`] : []),
-      ]
+      ],
+      await describeProjectFolders(engine)
     )
   );
   return { text: `Splitting the handoff into small plans in set ${setName}…` };
@@ -2464,7 +2476,7 @@ export const register: Register = (on) => {
     });
     await $.tool.register({
       name: WRITE_TOOL_NAME,
-      description: `Saves one small plan as a Markdown file under ~/.local/share/small-plans/<project>/<set>/, where <project> is the repository the plan changes, chosen from the work rather than the working directory; when that is unclear, ask the user with AskUserQuestion before saving. Call it once per plan when the user asks, in any words ("plan this", "break that into small plans"), to break work into small plans that a weaker model can implement and review. ${PLAN_SHAPE}`,
+      description: `Saves one small plan as a Markdown file under ~/.local/share/small-plans/<project>/<set>/, where <project> is a folder chosen from what the work is about rather than the working directory: one that exists and fits, a repository's name, or a new name for a topic that is not a repository. Unless the working directory's repository is the only folder that fits, ask the user with AskUserQuestion before saving, offering the folders that fit. Call it once per plan when the user asks, in any words ("plan this", "break that into small plans"), to break work into small plans that a weaker model can implement and review. ${PLAN_SHAPE}`,
       inputSchema: WRITE_TOOL_SCHEMA,
       isDeferred: true,
     });

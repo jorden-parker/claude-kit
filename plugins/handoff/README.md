@@ -1,6 +1,6 @@
 # handoff
 
-`/handoff [focus]` records the current session as background context for a later session (goal, what is done, what is still open, files and commands mentioned, open questions), then fills it into the composer so you can edit it or press Enter. It is a note to read, never a task or a plan. Every handoff is also saved as a Markdown file, filed by project, so it can be loaded later.
+`/handoff [focus]` records the current session as background context for a later session (goal, what is done, what is still open, files and commands mentioned, open questions), then fills it into the composer so you can edit it or press Enter. It is a note to read, never a task or a plan. Every handoff is also saved as a Markdown file, filed in a folder Claude picks from what the work is about, so it can be loaded later.
 
 ## Usage
 
@@ -17,7 +17,7 @@ Typing `/handoff ` suggests the actions.
 
 ## Topics
 
-A handoff can belong to a named topic instead of a repository. `--topic <name>` (one word, anywhere in the arguments) files it under that name, asks no repository question and adds a `topic: <name>` line after `cwd:` in the saved file.
+`--topic <name>` (one word, anywhere in the arguments) names the folder yourself. It files the handoff under that name, asks no folder question and adds a `topic: <name>` line after `cwd:` in the saved file. Use it with `list` and `resume` to reach a folder other than the session's own.
 
 - `/handoff save --topic <name>`
 - `/handoff list --topic <name>`
@@ -61,8 +61,11 @@ Each handoff is one file:
 ~/.local/share/handoffs/<project>/<id>-<title>.md
 ```
 
-- The project is the repository the work is about. The recap writer names it on a `Repository:` line when it differs from the session's; the line is dropped from the saved recap. When the work could belong to several repositories, /handoff asks you which one before saving. With no such line, it is the repository the session is in, not the folder. A linked worktree, or a worktree of a bare repository (`thing.git`, `thing/.bare`), files its handoffs with the repository it belongs to, so every worktree of one repository shares one list. This needs git 2.31 or newer; outside git, or with an older git, the project is the working directory's own name, except inside `<repo>/.claude/worktrees/<name>`, which files under `<repo>`. `/project-notes audit` moves handoffs an older version saved under a worktree's name
-- Ids count up per project, and `list` and `resume` look at the current project only
+- `<project>` is a folder named after what the work is about. It need not be a repository: it can be a new folder for the topic at hand. You never have to name it
+- The recap writer is shown the folders that exist and names the ones that fit on a `Folder:` line, best first; the line is dropped from the recap. A folder that exists and fits usually wins; when none fits it gives a new name
+- When its pick is the session's own folder, the handoff is saved there with no question. Otherwise /handoff asks "Where should this handoff be filed?" and offers its picks, new folders marked, with the session's own folder last. You can type another name. Dismiss the question and the first pick is used
+- The session's own folder is the repository the session is in, not the folder. A linked worktree, or a worktree of a bare repository (`thing.git`, `thing/.bare`), files its handoffs with the repository it belongs to, so every worktree of one repository shares one list. This needs git 2.31 or newer; outside git, or with an older git, the project is the working directory's own name, except inside `<repo>/.claude/worktrees/<name>`, which files under `<repo>`. `/project-notes audit` moves handoffs an older version saved under a worktree's name
+- Ids count up per folder. `list` and `resume` look at the session's own folder; add `--topic <name>` for another one. The reply to `/handoff save` gives the exact resume command
 - The file starts with front matter (`title`, `project`, `created`, `cwd`, `focus`), then the recap. The title is the recap's first line, which the recap writer keeps to a short name of the work, and the file name is made from it. Edit or delete the files freely
 - Set `HANDOFFS_DIR` to keep them somewhere else
 - Handoffs that earlier versions kept in the plugin store are written out as files the first time `/handoff` runs. The `.claude/handoffs/` files that `--save` used to write inside a project are no longer written; the ones already there are left alone

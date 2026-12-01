@@ -740,12 +740,30 @@ test("/small-plans <work> plans that work with no handoff", async ($, on) => {
   expect(submittedPrompts[0]).toContain(WRITE_TOOL);
   expect(submittedPrompts[0]).toContain("a name you choose for this work");
   expect(submittedPrompts[0]).toContain(
-    'Set "project" from the work being planned (the files, services and repositories it names), not from the working directory'
+    'Set "project" to the folder the plans are filed under, and choose it yourself'
+  );
+  expect(submittedPrompts[0]).toContain(
+    "No folder exists yet. The working directory's repository is filed as claude-kit."
   );
   expect(submittedPrompts[0]).toContain("Choose planning level");
   expect(submittedPrompts[0]).toContain(`Load ${WRITE_TOOL} before`);
   expect(submittedPrompts[0]).not.toContain("- Goal: one sentence");
   expect(submittedPrompts[0]).toContain("only at a task boundary");
+});
+
+test("the planning prompt lists the folders that exist and has Claude offer the ones that fit", async ($, on) => {
+  const { submittedPrompts } = await runCommand($, on, "Compare the vendors", {
+    [`${PLANS_FOLDER}/billing/2026-11-09-1432-invoice-totals/01-add-totals.md`]:
+      "a plan",
+  });
+
+  expect(submittedPrompts[0]).toContain(
+    "Folders that exist: billing. The working directory's repository is filed as claude-kit."
+  );
+  expect(submittedPrompts[0]).toContain("it need not be a repository");
+  expect(submittedPrompts[0]).toContain(
+    "ask the user with AskUserQuestion before saving the first plan"
+  );
 });
 
 test("/small-plans alone plans the work this conversation leaves", async ($, on) => {

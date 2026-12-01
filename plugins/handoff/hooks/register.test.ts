@@ -75,19 +75,21 @@ const handoffText = (
   createdAt = NOVEMBER_NINTH,
   focus = "",
   projectName = "repo"
-) =>
-  [
+) => {
+  const [title = "", ...bodyLines] = recap.trim().split("\n");
+  return [
     "---",
-    `title: ${recap.trim().split("\n")[0]}`,
+    `title: ${title}`,
     `project: ${projectName}`,
     `created: ${new Date(createdAt).toISOString()}`,
     "cwd: /repo",
     ...(focus ? [`focus: ${focus}`] : []),
     "---",
     "",
-    recap,
+    bodyLines.join("\n").trim(),
     "",
   ].join("\n");
+};
 
 const listSavedHandoffs = (handoffFiles: Map<string, string>) =>
   Object.fromEntries(handoffFiles);
@@ -1200,6 +1202,66 @@ testWithSession(
   }
 );
 
+const TITLED_RECAP =
+  "Fix the token refresh\n\n## Goal\n\nStop the refresh loop.";
+const TITLED_FRONT_MATTER =
+  "---\ntitle: Fix the token refresh\nproject: repo\ncreated: 2026-11-09T14:32:00.000Z\ncwd: /repo\n---\n\n";
+
+testWithSession(
+  "a saved handoff holds its title in the front matter only",
+  CONVERSATION,
+  async ($, on, handoffFiles) => {
+    mock.clock(on, { now: NOVEMBER_NINTH });
+    ignoreToasts(on);
+    answerRecap(on, TITLED_RECAP);
+    const fills: string[] = [];
+    on("prompt.fill", (_, e) => {
+      fills.push(e.text);
+      return { isFilled: true };
+    });
+
+    await $.command.run(handoff(""));
+
+    expect(listSavedHandoffs(handoffFiles)).toEqual({
+      [handoffPath(1, "fix-the-token-refresh")]:
+        `${TITLED_FRONT_MATTER}## Goal\n\nStop the refresh loop.\n`,
+    });
+    expect(fills).toEqual([TITLED_RECAP]);
+  }
+);
+
+testWithSession(
+  "resume puts the title above a body saved without it and leaves an older body that starts with it alone",
+  [],
+  async ($, on, handoffFiles) => {
+    const clock = mock.clock(on);
+    ignoreToasts(on);
+    handoffFiles.set(
+      handoffPath(1, "fix-the-token-refresh"),
+      `${TITLED_FRONT_MATTER}${TITLED_RECAP}\n`
+    );
+    handoffFiles.set(
+      handoffPath(2, "fix-the-token-refresh"),
+      `${TITLED_FRONT_MATTER}## Goal\n\nStop the refresh loop.\n`
+    );
+    const handoffSteps = collectHandoffSteps(on);
+
+    await $.command.run(handoff("resume 1"));
+    await clock.settle();
+    await $.command.run(handoff("resume 2"));
+    await clock.settle();
+    const reply = await $.command.run(handoff("list"));
+
+    expect(handoffSteps).toEqual([
+      "clear",
+      `fill:${TITLED_RECAP}`,
+      "clear",
+      `fill:${TITLED_RECAP}`,
+    ]);
+    expect(reply.text).toContain("#2  2026-11-09 14:32  Fix the token refresh");
+  }
+);
+
 testWithSession(
   "list shows the ten newest handoffs and counts the older ones",
   [],
@@ -2263,7 +2325,8 @@ testWithSession(
 
 const COOKIE_QUESTION = "Should the token live in a cookie?";
 const ENDPOINT_QUESTION = "Is the old endpoint still needed?";
-const WRITTEN_RECAP = "Fix the login\n\nGoal: the login works.";
+const WRITTEN_BODY = "Goal: the login works.";
+const WRITTEN_RECAP = `Fix the login\n\n${WRITTEN_BODY}`;
 const ASKING_QUESTIONS_MESSAGE =
   "Checking for open questions in the conversation…";
 const DECISION_LINES = [
@@ -2344,7 +2407,7 @@ testWithQuestionTurn(
     expect(writerRequestsBeforeAnswer).toEqual([]);
     expect(writerRequests[0]?.prompt).toContain(DECISIONS_BLOCK);
     expect(turnResult.text).toContain("Saved as handoff #1");
-    expect(readSavedRecap(handoffFiles)).toBe(`${WRITTEN_RECAP}\n`);
+    expect(readSavedRecap(handoffFiles)).toBe(`${WRITTEN_BODY}\n`);
   }
 );
 
@@ -2437,7 +2500,10 @@ testWithSession(
       "If a <decisions> block is present"
     );
     expect(writerRequests[0]?.system).toContain(
-      'a line reading exactly "Open questions for the user:"'
+      'a line reading exactly "## Open questions for the user"'
+    );
+    expect(writerRequests[0]?.system).toContain(
+      '"## Goal", "## Done", "## Still open", "## Files and commands"'
     );
   }
 );
@@ -2461,7 +2527,7 @@ testWithConversationWriter(
       "First ask the user, with AskUserQuestion"
     );
     expect(writerRequests).toEqual([]);
-    expect(readSavedRecap(handoffFiles)).toBe(`${WRITTEN_RECAP}\n`);
+    expect(readSavedRecap(handoffFiles)).toBe(`${WRITTEN_BODY}\n`);
   }
 );
 
@@ -2598,7 +2664,7 @@ testFolderLine(
     ).toContain("project: billing\n");
     expect(
       handoffFiles.get(handoffPath(2, "fix-the-login", "billing"))
-    ).toContain("\n---\n\nFix the login\n\nGoal: the login works.\n");
+    ).toContain("\n---\n\nGoal: the login works.\n");
   },
   { [FOLDER_QUESTION]: BILLING_FOLDER_LABEL }
 );

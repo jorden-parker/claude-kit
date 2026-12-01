@@ -8,13 +8,13 @@ import type {
 } from "claude-code";
 import { findSecretKinds } from "./secret-patterns";
 
-const OPEN_QUESTIONS_HEADING = "Open questions for the user:";
+const OPEN_QUESTIONS_HEADING = "## Open questions for the user";
 
 const RECAP_RULES = `You write a handoff note: background context about the conversation below, which a fresh coding-agent session reads to understand what happened. It is not a task and never asks for work.
 The working directory, the conversation and the <guidance> and <decisions> blocks, when present, are the only sources: invent nothing they do not contain.
 Start with a one-line title that names the work, in 60 characters at most and with no period at the end, then a blank line.
 If a <folders> block is present, write a line "Folder: <name>" right after the title line, naming the folder this note is filed under. Choose it with your own judgement from what the work is about, not from where the session runs. A folder that exists and fits the work is usually right. When none fits, name a new one after the repository or the topic at hand, in one to three lowercase words joined by hyphens; it need not be a repository. When more than one folder fits, list up to three, the best first: "Folder: <name> | <name>".
-Include the goal, what has been done, what is still open, and the files and commands mentioned. Write it as a description of the state of things, and never phrase any of it as instructions to do work.
+Below that, write one or two sentences that say what the work is and where it stands. Then write these sections in this order, each under its own heading line and with a blank line before and after the heading: "## Goal", "## Done", "## Still open", "## Files and commands". Goal is one or two sentences. Every other section is a list of short "- " bullets with one fact per bullet, and Files and commands gives each file or command with a few words on why it matters. Leave out a section that would be empty, and use no other headings and no bold labels. Write it as a description of the state of things, and never phrase any of it as instructions to do work.
 If decisions are left that only the user can make, end with a line reading exactly "${OPEN_QUESTIONS_HEADING}", then one line per decision in the form "- <question ending in a question mark> (<likely answer> | <likely answer>)", with two or three likely answers. Leave that section out when no such decision is left, and never list there what the next session can check for itself.
 If a <focus> block is present, center the note on it and keep the rest brief.
 If a <guidance> block is present, it holds the user's rough notes about the session. Work out what they mean and write that into the note in your own clear words, as context or a constraint. Do not quote the notes, label them, or add them as a separate block.
@@ -54,6 +54,8 @@ const GIT_FOLDER_SUFFIX = /(\/\.git|\/\.bare|\.git)$/;
 const CLAUDE_WORKTREE_PATH = /^(.+?)\/\.claude\/worktrees\/[^/]+/;
 const FRONT_MATTER = /^---\n([\s\S]*?)\n---\n+/;
 const CREATED_FIELD = /^created: (.+)$/m;
+const TITLE_FIELD = /^title: (.+)$/m;
+const TITLE_LINE = /^\s*(?:#+\s*)?(.*\S)\s*/;
 
 const describeNoHandoffs = (projectName: string) =>
   `No handoffs for ${projectName} yet. Run /handoff to create one.`;
@@ -369,7 +371,11 @@ const saveHandoff = async (
     ...(draft.focus ? [`focus: ${draft.focus.replace(/\s+/g, " ")}`] : []),
   ].join("\n");
   const path = `${folderPath}/${fileName}`;
-  await engine.fs.write(path, `---\n${frontMatter}\n---\n\n${draft.recap}\n`);
+  const body =
+    TITLE_LINE.exec(draft.recap)?.[1] === title
+      ? draft.recap.replace(TITLE_LINE, "")
+      : draft.recap;
+  await engine.fs.write(path, `---\n${frontMatter}\n---\n\n${body}\n`);
   return { handoffId, path };
 };
 
@@ -451,10 +457,13 @@ const saveSessionHandoff = async (
 const readHandoff = async (engine: EngineInterface, file: HandoffFile) => {
   const fileText = String(await engine.fs.read(file.path));
   const frontMatter = FRONT_MATTER.exec(fileText)?.[1] ?? "";
+  const title = TITLE_FIELD.exec(frontMatter)?.[1] ?? "";
+  const body = fileText.replace(FRONT_MATTER, "").trim();
+  const isTitleInBody = body.includes(title.replace(/…$/, ""));
   return {
     ...file,
     created: CREATED_FIELD.exec(frontMatter)?.[1] ?? "",
-    recap: fileText.replace(FRONT_MATTER, "").trim(),
+    recap: isTitleInBody ? body : `${title}\n\n${body}`.trim(),
   };
 };
 

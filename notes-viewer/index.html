@@ -458,13 +458,6 @@
         font-size: 15px;
         line-height: 1.7;
         color: var(--text-soft);
-        animation: rise 300ms ease-out;
-      }
-      @keyframes rise {
-        from {
-          opacity: 0;
-          transform: translateY(6px);
-        }
       }
       .entry-header {
         display: flex;
@@ -472,6 +465,11 @@
         align-items: flex-start;
         justify-content: space-between;
         gap: 16px;
+      }
+      .entry-header:has(.entry-created) {
+        margin-bottom: 40px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid var(--border);
       }
       article h1 {
         flex: 1 1 420px;
@@ -488,6 +486,10 @@
       .entry-actions {
         display: flex;
         gap: 8px;
+      }
+      .entry-actions:empty,
+      .entry-created:empty {
+        display: none;
       }
       .button {
         display: inline-flex;
@@ -584,14 +586,14 @@
           min-height: 44px;
         }
       }
+      /* a full row under the title: -8px turns the header's 16px gap into 8px */
       .entry-created {
-        display: block;
-        margin: 8px 0 40px;
-        padding: 0 0 24px;
-        border-bottom: 1px solid var(--border);
+        flex: 0 0 100%;
+        margin-top: -8px;
         font-size: 12px;
         line-height: 1.5;
         color: var(--muted);
+        font-variant-numeric: tabular-nums;
       }
       .empty {
         max-width: 440px;
@@ -856,6 +858,7 @@
       .editor {
         display: grid;
         gap: 8px;
+        margin-top: 16px;
       }
       .editor label,
       dialog label {
@@ -1287,7 +1290,8 @@
         --sidebar-width: 256px;
         --sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
         --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
-        --spring: ease;
+        --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+        --spring: var(--ease-out);
         color-scheme: light;
       }
       @media (prefers-color-scheme: dark) {
@@ -1374,18 +1378,20 @@
         transition:
           background-color 150ms ease,
           border-color 150ms ease,
-          color 150ms ease;
+          color 150ms ease,
+          transform 160ms var(--ease-out);
       }
       .button {
         border-radius: var(--radius);
       }
       .button:not(:disabled):hover,
       .call-button:not(:disabled):hover,
-      .chip:hover,
-      .button:not(:disabled):active,
-      .call-button:not(:disabled):active,
-      .chip:active {
+      .chip:hover {
         transform: none;
+      }
+      .button:not(:disabled):active,
+      .icon-button:active {
+        transform: scale(0.97);
       }
       .button.primary {
         background: var(--text);
@@ -1717,7 +1723,8 @@
                     .join(" ");
                 })
           )
-          .join("");
+          .join("")
+          .replaceAll("`", "");
 
       const formatProjectName = (name) =>
         name
@@ -2042,9 +2049,16 @@
           );
         }
         const title = createElement("h1", formatEntryTitle(selectedSection, selectedEntry));
-        header.append(title, actions);
+        header.append(title, createCreatedLine(selectedEntry), actions);
         return header;
       };
+
+      const formatTokenTable = (body) =>
+        body.querySelectorAll("td").forEach((cell) => {
+          const cellText = cell.textContent.trim();
+          if (/^\d+$/.test(cellText)) cell.textContent = Number(cellText).toLocaleString();
+          else if (/^\d{4}-\d{2}-\d{2}T/.test(cellText)) cell.textContent = formatCreated(cellText);
+        });
 
       const wrapEntrySections = (body) => {
         for (let level = 6; level >= 2; level--) {
@@ -2140,9 +2154,9 @@
         const article = createElement("article");
         const body = createElement("div", "", "entry-body");
         body.innerHTML = selectedEntry.html;
+        if (selectedSection.id === "tokens") formatTokenTable(body);
         body.querySelectorAll("input[type=checkbox]").forEach((checkbox) => (checkbox.disabled = true));
         const header = createEntryHeader(selectedSection, selectedEntry);
-        const createdLine = createCreatedLine(selectedEntry);
         assignHeadingIds(body);
         wrapEntrySections(body);
         const contents = createContents(body);
@@ -2158,7 +2172,7 @@
           );
           header.querySelector(".entry-actions").prepend(toggleAll);
         }
-        article.append(header, createdLine, ...(contents ? [contents] : []), body);
+        article.append(header, ...(contents ? [contents] : []), body);
         entryArea.replaceChildren(article);
       };
 

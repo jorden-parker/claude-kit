@@ -269,6 +269,28 @@ func TestPageFormatsProjectNamesAndKinds(t *testing.T) {
 	}
 }
 
+func TestPageHasPressFeedbackDateUnderTitleAndReadableTokenTable(t *testing.T) {
+	seedNotes(t)
+
+	page := requestPage("localhost:4000", "/").Body.String()
+	for _, expected := range []string{
+		"--ease-out: cubic-bezier(0.23, 1, 0.32, 1)",
+		".icon-button:active",
+		"header.append(title, createCreatedLine(selectedEntry), actions)",
+		"formatTokenTable",
+		"replaceAll(\"`\", \"\")",
+	} {
+		if !strings.Contains(page, expected) {
+			t.Errorf("page is missing %q", expected)
+		}
+	}
+	for _, forbidden := range []string{"animation: rise", "--spring: ease;"} {
+		if strings.Contains(page, forbidden) {
+			t.Errorf("page still has %q", forbidden)
+		}
+	}
+}
+
 func TestServerRefusesOtherHosts(t *testing.T) {
 	seedNotes(t)
 

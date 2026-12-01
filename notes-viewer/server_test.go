@@ -292,6 +292,27 @@ func TestPageHasPressFeedbackDateUnderTitleAndReadableTokenTable(t *testing.T) {
 	}
 }
 
+func TestPageHasResizableSidebarAndTitleThatFillsItsLine(t *testing.T) {
+	seedNotes(t)
+
+	page := requestPage("localhost:4000", "/").Body.String()
+	for _, expected := range []string{
+		"claude-notes:sidebar-width",
+		`id="sidebar-resizer"`,
+		`role="separator"`,
+		"setPointerCapture",
+		"min(var(--sidebar-width), 50vw)",
+		"text-wrap: pretty;\n        overflow-wrap: anywhere;",
+	} {
+		if !strings.Contains(page, expected) {
+			t.Errorf("page is missing %q", expected)
+		}
+	}
+	if strings.Contains(page, "text-wrap: balance;\n        overflow-wrap: anywhere;") {
+		t.Error("the note title still balances its lines instead of filling them")
+	}
+}
+
 func TestServerRefusesOtherHosts(t *testing.T) {
 	seedNotes(t)
 

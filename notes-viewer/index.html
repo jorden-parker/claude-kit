@@ -19,7 +19,7 @@
       body {
         margin: 0;
         display: grid;
-        grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+        grid-template-columns: min(var(--sidebar-width), 50vw) minmax(0, 1fr);
         grid-template-areas: "sidebar note";
         height: 100vh;
         height: 100dvh;
@@ -480,7 +480,7 @@
         line-height: 1.2;
         letter-spacing: -0.04em;
         color: var(--text);
-        text-wrap: balance;
+        text-wrap: pretty;
         overflow-wrap: anywhere;
       }
       .entry-actions {
@@ -1070,7 +1070,8 @@
       }
       @media (max-width: 720px) {
         .sidebar-toggle,
-        .sidebar-open {
+        .sidebar-open,
+        .sidebar-resizer {
           display: none;
         }
         input,
@@ -1198,6 +1199,65 @@
           overflow: hidden;
           border-right: 0;
           padding: 0;
+        }
+      }
+      /* dragging and arrow keys move the edge with no easing, so it stays under the pointer */
+      body[data-resizing],
+      body:has(.sidebar-resizer:focus-visible) {
+        transition: none;
+      }
+      body[data-resizing] {
+        cursor: col-resize;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      /* an 8px grab area centred on the sidebar's border; the visible line is 2px */
+      .sidebar-resizer {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: calc(min(var(--sidebar-width), 50vw) - 4px);
+        z-index: 3;
+        width: 8px;
+        cursor: col-resize;
+        touch-action: none;
+      }
+      body[data-sidebar="closed"] .sidebar-resizer {
+        display: none;
+      }
+      .sidebar-resizer::after {
+        content: "";
+        position: absolute;
+        inset: 0 3px;
+        background: var(--muted);
+        opacity: 0;
+        transition: opacity 150ms ease;
+      }
+      @media (hover: hover) and (pointer: fine) {
+        /* the delay keeps the line from flashing when the pointer only crosses the edge */
+        .sidebar-resizer:hover::after {
+          opacity: 1;
+          transition-delay: 200ms;
+        }
+      }
+      .sidebar-resizer:active::after,
+      .sidebar-resizer:focus-visible::after {
+        opacity: 1;
+        transition-delay: 0s;
+      }
+      .sidebar-resizer:focus-visible {
+        outline: none;
+      }
+      .sidebar-resizer:focus-visible::after {
+        background: var(--focus);
+      }
+      @media (pointer: coarse) {
+        .sidebar-resizer {
+          left: calc(min(var(--sidebar-width), 50vw) - 12px);
+          width: 24px;
+        }
+        .sidebar-resizer::after {
+          inset: 0 11px;
         }
       }
       .sidebar-open {
@@ -1431,6 +1491,7 @@
     <div class="backdrop" hidden></div>
     <button id="sidebar-open" class="icon-button sidebar-open" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Open sidebar" hidden></button>
     <nav id="sidebar" aria-label="All notes"></nav>
+    <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="Resize sidebar" aria-valuemin="200" aria-valuemax="480" tabindex="0"></div>
     <main id="note" tabindex="-1" aria-busy="true">
       <p class="empty" role="status">Loading notes…</p>
     </main>
@@ -1480,6 +1541,7 @@
       const entryArea = document.querySelector("main");
       const menuButton = document.querySelector("#menu-button");
       const sidebarOpenButton = document.querySelector("#sidebar-open");
+      const sidebarResizer = document.querySelector("#sidebar-resizer");
       const backdrop = document.querySelector(".backdrop");
       const toastRegion = document.querySelector(".toast-region");
       const confirmDialog = document.querySelector("#confirm-dialog");
@@ -1800,6 +1862,58 @@
         sidebarOpenButton.hidden = isOpen;
         updateSidebarInert();
       };
+
+      const SIDEBAR_WIDTH_STORAGE_KEY = "claude-notes:sidebar-width";
+      const NARROWEST_SIDEBAR_WIDTH = Number(sidebarResizer.getAttribute("aria-valuemin"));
+      const WIDEST_SIDEBAR_WIDTH = Number(sidebarResizer.getAttribute("aria-valuemax"));
+      const USUAL_SIDEBAR_WIDTH = 256;
+      const SIDEBAR_WIDTH_KEY_STEP = 16;
+      let sidebarWidth = USUAL_SIDEBAR_WIDTH;
+      let resizerGrabOffset = 0;
+
+      const readSidebarWidth = () => {
+        try {
+          return Number(localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)) || USUAL_SIDEBAR_WIDTH;
+        } catch (error) {
+          return USUAL_SIDEBAR_WIDTH;
+        }
+      };
+
+      const setSidebarWidth = (width) => {
+        sidebarWidth = Math.round(Math.min(Math.max(width, NARROWEST_SIDEBAR_WIDTH), WIDEST_SIDEBAR_WIDTH));
+        document.documentElement.style.setProperty("--sidebar-width", `${sidebarWidth}px`);
+        sidebarResizer.setAttribute("aria-valuenow", sidebarWidth);
+        try {
+          localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, sidebarWidth);
+        } catch (error) {
+          return;
+        }
+      };
+
+      sidebarResizer.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || "resizing" in document.body.dataset) return;
+        resizerGrabOffset = event.clientX - sidebar.getBoundingClientRect().right;
+        sidebarResizer.setPointerCapture(event.pointerId);
+        document.body.dataset.resizing = "";
+      });
+      sidebarResizer.addEventListener("pointermove", (event) => {
+        if (sidebarResizer.hasPointerCapture(event.pointerId)) setSidebarWidth(event.clientX - resizerGrabOffset);
+      });
+      sidebarResizer.addEventListener("lostpointercapture", () => {
+        delete document.body.dataset.resizing;
+      });
+      sidebarResizer.addEventListener("dblclick", () => setSidebarWidth(USUAL_SIDEBAR_WIDTH));
+      sidebarResizer.addEventListener("keydown", (event) => {
+        const widthByKey = {
+          ArrowLeft: sidebarWidth - SIDEBAR_WIDTH_KEY_STEP,
+          ArrowRight: sidebarWidth + SIDEBAR_WIDTH_KEY_STEP,
+          Home: NARROWEST_SIDEBAR_WIDTH,
+          End: WIDEST_SIDEBAR_WIDTH,
+        };
+        if (!(event.key in widthByKey)) return;
+        event.preventDefault();
+        setSidebarWidth(widthByKey[event.key]);
+      });
 
       const setMenuOpen = (isOpen) => {
         document.body.dataset.menu = isOpen ? "open" : "closed";
@@ -2585,6 +2699,7 @@
       sidebarOpenButton.append(createIcon("sidebar"));
       setMenuOpen(false);
       setSidebarOpen(readIsSidebarOpen());
+      setSidebarWidth(readSidebarWidth());
       loadSections();
     </script>
   </body>

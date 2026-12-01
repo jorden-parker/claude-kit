@@ -20,7 +20,8 @@ mkdir -p "$config/plugins"
 echo "export default {}" > "$config/plugins/mine.js"
 mkdir -p "$config/commands" "$config/claude-kit/retired"
 echo "old" > "$config/commands/retired.md"
-printf 'commands/retired.md\nmcp retired\ninstruction /retired/style.md\n' > "$config/claude-kit/retired.files"
+echo "old" > "$config/commands/handoff.md"
+printf 'commands/retired.md\ncommands/handoff.md\nmcp retired\ninstruction /retired/style.md\n' > "$config/claude-kit/retired.files"
 jq '.mcp.servers.retired = {"type":"local","command":["old"]}' "$config/opencode.json" > "$sandbox/c" && mv "$sandbox/c" "$config/opencode.json"
 
 run_sync() { PATH="$sandbox/bin:$PATH" OPENCODE_CONFIG_DIR="$config" bash "$sync_script" "$@" 2>&1; }
@@ -52,6 +53,7 @@ expect "every tool plugin gets an MCP server" config_query '.mcp.servers | has("
 expect "a plugin of hand-written commands gets no MCP server" config_query '.mcp.servers | has("prompt-optimizer") | not'
 expect "portable commands are installed" test -f "$config/commands/optimize.md"
 expect "a plugin removed from the repo loses its command" test ! -e "$config/commands/retired.md"
+expect "a command a removed plugin owned is taken over in the same run" output_has "memory: installed"
 expect "a plugin removed from the repo loses its MCP server" config_query '.mcp.servers | has("retired") | not'
 expect "a plugin removed from the repo loses its staged copy" test ! -e "$config/claude-kit/retired"
 expect "a plugin removed from the repo loses its instruction" config_query '.instructions | index("/retired/style.md") | not'

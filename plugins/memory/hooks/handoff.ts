@@ -669,6 +669,36 @@ const isAwaitedTurn = (
   awaitedRecap.turnId === turn.turnId ||
   (turn.agentId !== undefined && awaitedRecap.agentId === turn.agentId);
 
+const OPEN_QUESTION_LINE = /^- (.+?)(?: \(([^()]+)\))?$/;
+const MAX_QUESTION_OPTIONS = 4;
+
+const answerOpenQuestions = async (engine: EngineInterface, recap: string) => {
+  const lines: string[] = [];
+  let isInQuestions = false;
+  try {
+    for (const line of recap.split("\n")) {
+      if (line.startsWith("## "))
+        isInQuestions = line === OPEN_QUESTIONS_HEADING;
+      lines.push(line);
+      const match = isInQuestions ? OPEN_QUESTION_LINE.exec(line) : null;
+      if (!match) continue;
+      const options = (match[2] ?? "")
+        .split("|")
+        .map((option) => option.trim())
+        .filter(Boolean)
+        .slice(0, MAX_QUESTION_OPTIONS);
+      const answer = await engine.ui.ask(match[1] ?? line, {
+        header: QUESTION_DIALOG_HEADER,
+        options,
+      });
+      lines.push(`  Answer: ${answer}`);
+    }
+  } catch {
+    return recap;
+  }
+  return lines.join("\n");
+};
+
 const buildRecap = async (
   engine: EngineInterface,
   request: RecapRequest,
@@ -703,7 +733,7 @@ const buildRecap = async (
 
   const recap = stripWrappingCodeFence(reply.text);
   if (!recap) return { failure: EMPTY_REPLY_MESSAGE };
-  return { recap };
+  return { recap: await answerOpenQuestions(engine, recap) };
 };
 
 type RecapStart =

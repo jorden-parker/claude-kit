@@ -24,6 +24,7 @@ Typing `/handoff `, `/project-notes `, or `/tidy-notes ` suggests its subcommand
 - Add `--topic <name>` anywhere in the arguments to file, list, or resume under a specific topic folder.
 - Running `/handoff save` or `/handoff resume` with no extra arguments opens an interactive box above the prompt (or in a side pane in VS Code) for optional notes and handoff selection.
 - By default, recaps are written directly via `haiku` in the background (falling back to the internal `memory:recap` Haiku subagent if the API refuses, then to the conversation), without an extra full-context question turn.
+- When the recap comes back with an `## Open questions for the user` section, `/handoff` asks each question in the question dialog (the listed likely answers, or free text) before saving, and writes the answer as an `Answer:` line under it. This uses no model tokens. With no questions, nothing is asked; if the dialog is unavailable or dismissed, the recap is kept as written.
 - The internal `memory:recap` agent is hidden from the model via `agent.offer` and sets `omitClaudeMd: true`.
 
 ### Settings (`/config`)

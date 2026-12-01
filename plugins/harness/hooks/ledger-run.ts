@@ -7,6 +7,7 @@ import { startVerifyServer } from "./live-verify.ts";
 import { homedir } from "node:os";
 import { entries, formPage, html, save, summary } from "./checkin-form.ts";
 import { groupCodes, sessionAnswers, scale } from "./checkins.ts";
+import { formatHookBlocks } from "./hook-blocks.ts";
 import { composeLedgerPage } from "./ledger-page.ts";
 import {
   compareSessions,
@@ -61,7 +62,16 @@ if (command === "rescan") {
     console.error("Usage: claude-ledger analyze [positive session count]");
     process.exit(2);
   }
-  console.log(formatAnalysis(readNewestEntries(userHome, limit)));
+  const analyzed = readNewestEntries(userHome, limit);
+  console.log(formatAnalysis(analyzed));
+  if (analyzed.length)
+    console.log(
+      "\n" +
+        formatHookBlocks(
+          userHome,
+          analyzed.map((entry) => entry.session)
+        )
+    );
   printWorkResults();
 } else if (command === "browser-verify") {
   const { url } = startVerifyServer(userHome);

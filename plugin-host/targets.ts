@@ -1,7 +1,5 @@
-import { mkdtemp } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { describePlugin } from "./host-tools";
 import { createMcpConnection, serveMcp } from "./mcp-server";
 import {
   createPiExtension,
@@ -26,37 +24,29 @@ const findPiStoreFolder = () =>
     STORE_FOLDER
   );
 
-export const serveQwenPlugin = async (plugin: BundledPlugin) => {
+const serveMcpPlugin = async (plugin: BundledPlugin, storeFolder: string) => {
   const connection = createMcpConnection();
   return serveMcp(
     await startHostedPlugin({
       ...plugin,
-      storeFolder: findQwenStoreFolder(),
+      storeFolder,
       askQuestion: connection.askQuestion,
     }),
     connection
   );
 };
 
-export const serveOpenCodePlugin = async (plugin: BundledPlugin) => {
-  const connection = createMcpConnection();
-  return serveMcp(
-    await startHostedPlugin({
-      ...plugin,
-      storeFolder: join(plugin.pluginRoot, "..", "..", STORE_FOLDER),
-      askQuestion: connection.askQuestion,
-    }),
-    connection
-  );
-};
+const findStoreBesidePlugin = (plugin: BundledPlugin) =>
+  join(plugin.pluginRoot, "..", "..", STORE_FOLDER);
+
+export const serveQwenPlugin = (plugin: BundledPlugin) =>
+  serveMcpPlugin(plugin, findQwenStoreFolder());
+
+export const serveOpenCodePlugin = (plugin: BundledPlugin) =>
+  serveMcpPlugin(plugin, findStoreBesidePlugin(plugin));
+
+export const serveCodexPlugin = (plugin: BundledPlugin) =>
+  serveMcpPlugin(plugin, process.env.PLUGIN_DATA ?? findStoreBesidePlugin(plugin));
 
 export const createPiPluginExtension = (plugin: BundledPlugin) =>
   createPiExtension({ ...plugin, storeFolder: findPiStoreFolder() });
-
-export const printPluginDescription = async (plugin: BundledPlugin) => {
-  const host = await startHostedPlugin({
-    ...plugin,
-    storeFolder: await mkdtemp(join(tmpdir(), "plugin-host-describe-")),
-  });
-  process.stdout.write(`${JSON.stringify(describePlugin(host))}\n`);
-};

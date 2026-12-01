@@ -2,7 +2,8 @@
 
 A Claude Code plugin marketplace. Each plugin is one self-contained piece;
 install any of them on its own. Sync scripts install the same plugins into
-[Qwen Code, pi](#qwen-code-and-pi), [OpenCode](#opencode) and [Crush](#crush).
+[Qwen Code, pi](#qwen-code-and-pi), [OpenCode](#opencode), [Crush](#crush) and
+[Codex](#codex).
 
 ## Plugins
 
@@ -18,7 +19,9 @@ install any of them on its own. Sync scripts install the same plugins into
 
 ## Saved notes
 
-Four plugins save Markdown, and they follow one layout:
+memory and planner save Markdown, and they follow one layout. Brainstorm plans
+come from the retired brainstorm plugin; nothing writes them now, but the notes
+viewer and `/project-notes audit` still read the ones you have:
 
 | Kind | Saved at | Name |
 | --- | --- | --- |
@@ -33,7 +36,7 @@ Four plugins save Markdown, and they follow one layout:
 - `/project-notes audit` finds notes, handoffs, plans and brainstorms saved under a worktree's or other folder's name and moves them under the repository's name
 - A slug is the title in lowercase letters, digits and hyphens, 60 characters at most
 - Handoffs, project notes and small plans start with front matter: `title`, `project`, `created` (UTC), then the fields of their kind. The title is a short name of the work
-- Brainstorm plans keep their own format, a `# Plan:` heading with `- Status:` lines, an `index.md` per run and step files, because `check_brainstorm_plan` checks it
+- Brainstorm plans keep their own format, a `# Plan:` heading with `- Status:` lines, an `index.md` per run and step files
 - One local web page shows all four, picked from its sidebar: run `claude-notes` in a terminal (see [Notes viewer](#notes-viewer))
 
 ## Agent models
@@ -92,7 +95,7 @@ claude-notes small-plans      # opens on one section: handoffs, project-notes, s
 2. Adds the claude-kit marketplace from this checkout if Claude Code does not have it yet
 3. Updates the claude-kit marketplace
 4. Updates every installed claude-kit plugin in its own scope
-5. Runs `./sync-qwen`, `./sync-pi`, `./sync-opencode` and `./sync-crush`, each only when its tool (`qwen`, `pi`, `opencode`, `crush`) is on the PATH. Each installs every plugin for your user. The tools it did not find are named in one line, so a missing sync shows. A checkout that still has a `.pi/settings.json` from the old project-level setup is reported as a failure, with the folder to delete
+5. Runs `./sync-qwen`, `./sync-pi`, `./sync-opencode`, `./sync-crush` and `./sync-codex`, each only when its tool (`qwen`, `pi`, `opencode`, `crush`, `codex`) is on the PATH. Each installs every plugin for your user. The tools it did not find are named in one line, so a missing sync shows. A checkout that still has a `.pi/settings.json` from the old project-level setup is reported as a failure, with the folder to delete
 6. Links `claude-notes`, `claude-agent-models`, `claude-ledger`, `claude-kit-update` and `claude-kit-doctor` into `~/.local/bin` (`CLAUDE_KIT_LINK_DIR` picks another folder); a real file already at that path is left alone
 
 It needs `git`, `claude` and `jq` on the PATH, plus `rsync`, `bun` and `node` when it syncs another tool. A failed pull, update or sync does not stop the others; the run ends by naming each failure and exits 1. A sync prints its output only when it fails. Start a new Claude Code session afterwards to load the updated plugins.
@@ -147,7 +150,7 @@ any change here.
 
 ```
 ./sync-qwen              # every plugin
-./sync-qwen tdd guards   # only these
+./sync-qwen memory verify   # only these
 ./sync-pi                # every plugin with a register.ts module or command hooks, for your user
 ./sync-pi --local        # for the project in the current folder only
 ```
@@ -168,7 +171,7 @@ store) and offers what it registers to each tool in the form that tool loads:
 | Slash commands | `commands/<name>.md` | the same pi extension, which calls `pi.registerCommand` |
 | Store | `~/.qwen/claude-kit-store/<plugin>.json` | `~/.pi/agent/claude-kit-store/<plugin>.json` |
 
-- Tools keep their Claude Code names, such as `mcp__brainstorm__render_brainstorm`,
+- Tools keep their Claude Code names, such as `mcp__ui-design__render_design`,
   so the skills call them unchanged.
 - Each registered command also becomes a tool, `mcp__<plugin>__run_<command>`. In
   Qwen Code the generated slash command tells the model to call it with the arguments
@@ -181,9 +184,9 @@ store) and offers what it registers to each tool in the form that tool loads:
   `prompt-optimizer`, keeps its commands as pi prompt templates.
 - To word a command yourself, add `portable-commands/<name>.md` to the plugin, with
   `{{args}}` where the arguments go. It replaces the generated command on both tools.
-  `handoff` does this because the model writes the recap itself, and
+  `memory` does this for `/handoff` because the model writes the recap itself, and
   `prompt-optimizer` because `/optimize` is only a prompt there.
-- A picker, such as the plan set list of `/brainstorm` and `/small-plans` or the
+- A picker, such as the plan set list of `/small-plans` or the
   handoff list of `/handoff resume`, asks its question in the tool's own prompt: an
   MCP elicitation in Qwen Code, and a select dialog (`ctx.ui.select`) in pi. In pi
   the dialog opens as soon as the command is entered; in Qwen Code it opens when the
@@ -207,20 +210,20 @@ store) and offers what it registers to each tool in the form that tool loads:
 reads `.claude-plugin/plugin.json` itself and converts skills, agents, hooks and MCP
 servers on install.
 
-- **Hook and skill plugins** (`tdd`, `code-style`, `quality-gates`, `guards`) are
-  installed as they are. Hooks that read Claude Code's transcript format may never
-  block in Qwen Code; the script warns for each.
-- **register.ts plugins** (`brainstorm`, `ui-design`, `draft-pr`, `handoff`,
-  `small-plans`, `project-notes`, `tidy-notes`, `prompt-optimizer`) are installed with their MCP server and
-  commands. Their `hooks/hooks.json` is dropped so Qwen Code does not warn about an
-  invalid `modules` hook event.
-- **Output styles** (`adhd-style`) are copied to `~/.qwen/output-styles/`, since Qwen
-  Code drops them on install. Pick one with `/output-style`.
+- **Hook and skill plugins** (`verify`) are installed as they are. Hooks that read
+  Claude Code's transcript format may never block in Qwen Code; the script warns for
+  each.
+- **register.ts plugins** (`harness`, `memory`, `planner`, `prompt-optimizer`,
+  `draft-pr`, `ui-design`) are installed with their MCP server and commands. Their
+  `hooks/hooks.json` is dropped, command hooks included, so Qwen Code does not warn
+  about an invalid `modules` hook event.
+- **Output styles** (harness's ADHD style) are copied to `~/.qwen/output-styles/`,
+  since Qwen Code drops them on install. Pick one with `/output-style`.
 
 `sync-pi` builds each register.ts plugin and each plugin with Claude Code command
 hooks as a local pi package under `~/.pi/agent/claude-kit/<plugin>/` and adds it with
-`pi install`. It skips output-style plugins. pi has no subagents, so `/brainstorm build`
-and the plan clarity pass cannot delegate there.
+`pi install`. pi has no output styles or subagents, so `/small-plans build` cannot
+delegate there.
 
 ### How command hooks run in pi
 
@@ -251,7 +254,7 @@ hook gets Claude Code's stdin JSON (`session_id`, `cwd`, `hook_event_name`,
 and lists them in its `.pi/settings.json`, so only that project gets them. Use it
 instead of the user-level sync, never with it: pi loads both copies of a plugin, the
 project's first, and then refuses the user's copy because its tools have the same
-names (`Tool "mcp__handoff__run_handoff" conflicts with ...`). The project's copy,
+names (`Tool "mcp__memory__run_handoff" conflicts with ...`). The project's copy,
 however old, is the one that runs. This repository no longer carries a
 `.pi/settings.json` for that reason; `claude-kit-update` keeps the user-level packages
 current. Run `./sync-pi --local` again after changing a plugin. pi
@@ -262,20 +265,19 @@ asks you to trust the project before it loads them.
 ### OpenCode
 
 `./sync-opencode` installs the plugins into [OpenCode](https://opencode.ai), for your
-user. `./sync-opencode tdd guards` syncs only those. It needs `opencode`, `jq`, `rsync`,
+user. `./sync-opencode memory verify` syncs only those. It needs `opencode`, `jq`, `rsync`,
 `bun` and `node`. `OPENCODE_CONFIG_DIR` overrides `~/.config/opencode`.
 
 - **Skills, commands and agents** are copied to `skills/`, `commands/` and `agents/`
-  of the config folder. Claude Code tool names such as `mcp__brainstorm__run_brainstorm`
-  become OpenCode's `brainstorm_run_brainstorm`. Agents become subagents: the Claude-only
+  of the config folder. Claude Code tool names such as `mcp__memory__run_handoff`
+  become OpenCode's `memory_run_handoff`. Agents become subagents: the Claude-only
   `model` is dropped, and a `tools` list becomes `edit`, `bash` and `webfetch` denials.
 - **register.ts plugins** run as an MCP server, built like Qwen Code's and declared in
   `opencode.json` under `mcp.servers` (directly under `mcp` for OpenCode 1.x). The
   store is `~/.config/opencode/claude-kit-store/<plugin>.json`.
-- **Command hooks** (`tdd`, `guards`, `quality-gates`, and `code-style`'s hooks) run
-  through one plugin file each, `plugins/claude-kit-<plugin>-hooks.js`. This needs
+- **Command hooks** (`harness` and `verify`) run through one plugin file each, `plugins/claude-kit-<plugin>-hooks.js`. This needs
   OpenCode 2 or later; on 1.x the script reports them as not ported.
-- **Output styles** (`adhd-style`) are listed under `instructions` in `opencode.json`,
+- **Output styles** (harness's ADHD style) are listed under `instructions` in `opencode.json`,
   without their frontmatter. The style is always on; OpenCode cannot switch it.
 - `claude-kit/<plugin>.files` records what each sync wrote. The next sync deletes those
   files first, and a full sync removes plugins that left the repo. A file it did not
@@ -301,7 +303,7 @@ environment as in pi, described above.
   `Agent`, and `path` becomes an absolute `file_path`. A `patch` call becomes one
   `Write` for each added file and one `Edit` for each updated file.
 - `transcript_path` is a temporary Claude Code-style JSONL with user prompts and tool
-  calls. It has no tool results, so the `guards` lookup budget never fills there.
+  calls. It has no tool results, so harness's lookup budget never fills there.
 - `SubagentStop` has no OpenCode hook and is skipped. `SessionStart` and `Stop` hooks do
   not run for a subagent's session. `updatedInput` and `ask` decisions are not reproduced.
 - A mistake inside the bridge is logged and never blocks a tool call.
@@ -311,20 +313,20 @@ environment as in pi, described above.
 ### Crush
 
 `./sync-crush` installs the plugins into [Crush](https://github.com/charmbracelet/crush),
-for your user. `./sync-crush tdd guards` syncs only those. It needs `crush`, `jq`,
+for your user. `./sync-crush memory verify` syncs only those. It needs `crush`, `jq`,
 `rsync`, `bun` and `node`. `CRUSH_GLOBAL_CONFIG` overrides `~/.config/crush`. The
 generated config was loaded with `crush` 0.96.1.
 
 - **Skills and commands** are copied to `skills/` and `commands/` of the config folder.
   A command shows in the commands palette as `user:<name>` and asks for `ARGUMENTS`.
-  Claude Code tool names such as `mcp__brainstorm__run_brainstorm` become Crush's
-  `mcp_brainstorm_run_brainstorm`.
+  Claude Code tool names such as `mcp__memory__run_handoff` become Crush's
+  `mcp_memory_run_handoff`.
 - **register.ts plugins** run as an MCP server, built like Qwen Code's. The store is
   `~/.config/crush/claude-kit-store/<plugin>.json`.
 - **Rules and output styles** (`context/*.md`, `output-styles/*.md`) are added as
   context files with `option context-path`, without frontmatter. They are always on.
-- **Agents** are left out, since Crush has no user-defined subagents. `/brainstorm build`,
-  `/small-plans build` and the plan clarity pass cannot delegate there.
+- **Agents** are left out, since Crush has no user-defined subagents. `/small-plans build`
+  cannot delegate there.
 - Each plugin gets one config fragment, `claude-kit/<plugin>.crushrc`, and
   `claude-kit/crushrc` sources them all. Your own `crushrc` gets one line that sources
   that file when it exists. Nothing else in `crushrc` or `crush.json` is changed.
@@ -341,10 +343,27 @@ can run there in `portable-hooks/crush.json`, in the format of `hooks/hooks.json
 
 | Plugin | Runs in Crush | Stays in Claude Code |
 | --- | --- | --- |
-| `guards` | the Bash, commit and Read guards | output trim, lookup budget, opt-in browser check |
-| `quality-gates` | the fallow gate on commit and push | the verification gate at finish |
-| `tdd` | a new implementation file needs a test file written first | recording failing test runs, the green gate at finish |
-| `code-style` | the comment and naming checks, which refuse the edit before it lands | the naming review gate at finish |
+| `harness` | the Bash, commit-message, commit and Read guards | output trim, reviewer and delegation guards, opt-in browser check, the token ledger |
+| `verify` | the comment, naming and test-first checks, which refuse the edit before it lands, and the fallow gate on commit and push | recording test runs, the TDD green, naming review and verification gates at finish |
+
+### Codex
+
+`./sync-codex` installs the plugins into [Codex](https://github.com/openai/codex) as a
+local marketplace under `~/.codex/claude-kit/`, then adds each one with
+`codex plugin add <plugin>@claude-kit`. T3 Code picks them up when it uses the same
+Codex home. It needs `codex`, `jq`, `rsync`, `bun` and `node`. `CODEX_HOME` overrides
+`~/.codex`.
+
+- Each plugin gets a `.codex-plugin/plugin.json`. Skills are copied as they are.
+- **Commands become skills** named `<plugin>-<command>`, such as `memory-handoff`,
+  with the command's own description.
+- **Rules and output styles** (verify's `context/*.md`, harness's ADHD style) become
+  skills too, so Codex loads them when they are relevant instead of always.
+- **register.ts plugins** run as an MCP server declared in `.mcp.json`. The store is
+  Codex's `PLUGIN_DATA` folder.
+- **Command hooks** are kept as `hooks/hooks.json`, since Codex reads Claude Code's hook
+  format. Agents are not ported.
+- A full sync removes plugins that left the repo with `codex plugin remove`.
 
 ## Design Studio
 
@@ -374,12 +393,12 @@ design-studio/cli.ts "Onboarding screen for a recipe app" --variants 2 --size 9b
 
 ```
 .claude-plugin/marketplace.json   lists every plugin and its folder
-plugins/<name>/                   one plugin: its own plugin.json, README, package.json and tests
+plugins/<name>/                   one plugin: its own plugin.json, README, package.json scripts and tests
 plugin-host/                      runs register.ts plugins and command hooks outside Claude Code (engine, MCP server, hook bridges, build)
 notes-viewer/                     claude-notes: the local web page for saved notes (Go)
 agent-models/                     claude-agent-models: the terminal UI that picks each subagent's model (Go)
 design-studio/                    standalone tool: fresh mockups from a local Qwen model, with a live monitor page
-sync-qwen, sync-pi, sync-opencode, sync-crush   install the plugins into Qwen Code, pi, OpenCode and Crush
+sync-qwen, sync-pi, sync-opencode, sync-crush, sync-codex   install the plugins into Qwen Code, pi, OpenCode, Crush and Codex
 claude-kit-update                 sets up the marketplace, updates every installed claude-kit plugin, syncs the other tools
 claude-kit-update profile <name>  turns plugins on or off for the project in the current folder
 claude-kit-doctor                 compares each plugin's checkout version with the installed one
@@ -406,17 +425,13 @@ check                             runs every test suite; --staged runs only stag
 
 ## Dev
 
-Each plugin with code is tested on its own:
+Run this once per clone. The plugins share one Prettier, lint-staged and
+TypeScript install at the root, and git then runs `./check --staged` (Prettier,
+type checks and the tests of everything with staged changes) before each commit:
 
 ```
-cd plugins/<name>
-pnpm test
-pnpm typecheck
-```
-
-Run this once per clone. Git then runs Prettier, the type check and the
-tests of every plugin with staged changes before each commit:
-
-```
+pnpm install
 git config core.hooksPath .githooks
 ```
+
+`./check` runs every suite; `./check --staged` only the staged ones.

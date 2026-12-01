@@ -7,6 +7,11 @@ import type {
   RenderElement,
   RenderInput,
 } from "claude-code";
+import {
+  resolveRepositoryFolder,
+  toProjectName as toFolderProjectName,
+  toSlug,
+} from "./note-folders";
 import { findSecretKinds } from "./secret-patterns";
 
 const OPEN_QUESTIONS_HEADING = "## Open questions for the user";
@@ -48,11 +53,8 @@ const PENDING_HANDOFF_KEY = "pendingHandoff";
 const LEGACY_HANDOFFS_KEY = "handoffs";
 const LISTED_HANDOFF_LIMIT = 10;
 const SUMMARY_MAX_LENGTH = 80;
-const MAX_SLUG_LENGTH = 60;
 const HANDOFF_ID_WIDTH = 3;
 const HANDOFF_FILE_NAME = /^(\d+)-.*\.md$/;
-const GIT_FOLDER_SUFFIX = /(\/\.git|\/\.bare|\.git)$/;
-const CLAUDE_WORKTREE_PATH = /^(.+?)\/\.claude\/worktrees\/[^/]+/;
 const FRONT_MATTER = /^---\n([\s\S]*?)\n---\n+/;
 const CREATED_FIELD = /^created: (.+)$/m;
 const TITLE_FIELD = /^title: (.+)$/m;
@@ -279,38 +281,11 @@ const summarizeRecap = (recap: string) => {
     : firstLine;
 };
 
-const toSlug = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-/, "")
-    .slice(0, MAX_SLUG_LENGTH)
-    .replace(/-$/, "");
+const toProjectName = (folder: string) =>
+  toFolderProjectName(folder) || "unknown";
 
-const toProjectName = (folder: string) => {
-  const lastSegment = folder.split("/").filter(Boolean).pop() ?? "";
-  const projectName = lastSegment.replace(/[^A-Za-z0-9._-]+/g, "-");
-  return /[A-Za-z0-9]/.test(projectName) ? projectName : "unknown";
-};
-
-const resolveProjectName = async (engine: EngineInterface, folder: string) => {
-  const commonGitFolder = await engine.process
-    .run([
-      "git",
-      "-C",
-      folder,
-      "rev-parse",
-      "--path-format=absolute",
-      "--git-common-dir",
-    ])
-    .then((outcome) => (outcome.exitCode === 0 ? outcome.stdout.trim() : ""))
-    .catch(() => "");
-  return toProjectName(
-    commonGitFolder.replace(GIT_FOLDER_SUFFIX, "") ||
-      folder.match(CLAUDE_WORKTREE_PATH)?.[1] ||
-      folder
-  );
-};
+const resolveProjectName = async (engine: EngineInterface, folder: string) =>
+  toProjectName(await resolveRepositoryFolder(engine, folder));
 
 const readHandoffsRoot = async (engine: EngineInterface) =>
   (await engine.env.get("HANDOFFS_DIR")) ??

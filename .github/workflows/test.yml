@@ -27,10 +27,7 @@ jobs:
           go-version-file: agent-models/go.mod
           cache: false
       - run: npm install --global @anthropic-ai/claude-code
-      - run: |
-          for manifest in plugins/*/package.json; do
-            (cd "$(dirname "$manifest")" && pnpm install --frozen-lockfile)
-          done
+      - run: pnpm install --frozen-lockfile
       - run: bun install --frozen-lockfile
         working-directory: design-studio
       - run: ./check --changed-since "$CHANGED_SINCE"

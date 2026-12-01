@@ -60,9 +60,11 @@ function uncheckedUiEdits(transcript: string): Set<string> {
   return edited;
 }
 
+const isOff = (event: HookEvent) =>
+  process.env.GUARDS_BROWSER_CHECK !== "1" || event.stop_hook_active === true;
+
 export function decide(event: HookEvent, transcript: string): HookResult {
-  if (process.env.GUARDS_BROWSER_CHECK !== "1" || event.stop_hook_active)
-    return null;
+  if (isOff(event)) return null;
   const files = [...uncheckedUiEdits(transcript)];
   if (files.length === 0) return null;
   return {
@@ -73,7 +75,19 @@ export function decide(event: HookEvent, transcript: string): HookResult {
 
 const MAX_TRANSCRIPT_BYTES = 20_000_000;
 
+const readTails = new Map<string, string>();
+
 export function transcriptTail(path: string, maxBytes: number): string {
+  const { size, mtimeMs } = statSync(path);
+  const key = `${maxBytes}:${size}:${mtimeMs}:${path}`;
+  const cached = readTails.get(key);
+  if (cached !== undefined) return cached;
+  const tail = readTail(path, maxBytes);
+  readTails.set(key, tail);
+  return tail;
+}
+
+function readTail(path: string, maxBytes: number): string {
   const size = statSync(path).size;
   const start = Math.max(0, size - maxBytes);
   const descriptor = openSync(path, "r");
@@ -90,6 +104,6 @@ export function decideFromTranscript(
   event: HookEvent,
   maxBytes = MAX_TRANSCRIPT_BYTES
 ): HookResult {
-  if (!event.transcript_path) return null;
+  if (!event.transcript_path || isOff(event)) return null;
   return decide(event, transcriptTail(event.transcript_path, maxBytes));
 }

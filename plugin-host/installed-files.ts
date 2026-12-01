@@ -16,7 +16,7 @@ type InstalledFolder = {
 
 const STAGING_FOLDER = "claude-kit";
 const CLAUDE_TOOL_NAME_PATTERN = /mcp__([A-Za-z0-9-]+)__/g;
-const FRONTMATTER_PATTERN = /^---\n[\s\S]*?\n---\n+/;
+export const FRONTMATTER_PATTERN = /^---\n[\s\S]*?\n---\n+/;
 
 const isMarkdownFile = (path: string) => path.endsWith(".md");
 

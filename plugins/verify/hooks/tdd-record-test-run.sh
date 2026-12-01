@@ -5,15 +5,22 @@ source "$(dirname "$0")/tdd-lib.sh"
 source "$(dirname "$0")/verification-cache.sh"
 
 payload="$(cat)" || exit 0
-session_id="$(printf '%s' "$payload" | jq -r '.session_id // empty' 2>/dev/null)" || exit 0
-command_text="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null)" || exit 0
-project_directory="$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null)" || exit 0
-event_name="$(printf '%s' "$payload" | jq -r '.hook_event_name // empty' 2>/dev/null)"
+{
+  IFS= read -r session_id
+  IFS= read -r project_directory
+  IFS= read -r event_name
+  IFS= read -r exit_code
+  IFS= read -r interrupted
+  IFS= read -r command_text
+  response_output="$(cat)"
+} < <(printf '%s' "$payload" | jq -r '
+  (.session_id // ""), (.cwd // ""), (.hook_event_name // ""),
+  ((.tool_response | objects | (.exit_code // .exitCode)) // "" | tostring),
+  ((.tool_response | objects | .interrupted) // false | tostring),
+  ((.tool_input.command // "") | gsub("\n"; " ")),
+  (if (.tool_response|type)=="object" then ((.tool_response.stdout // "") + "\n" + (.tool_response.stderr // "") + "\n" + (.tool_response.llmContent // "" | tostring) + "\n" + (.tool_response.returnDisplay // "" | tostring)) else (.tool_response // "" | tostring) end)
+' 2>/dev/null) || exit 0
 [ -n "$session_id" ] && [ -n "$command_text" ] || exit 0
-
-exit_code="$(printf '%s' "$payload" | jq -r '(.tool_response.exit_code // .tool_response.exitCode // empty) | tostring' 2>/dev/null)"
-interrupted="$(printf '%s' "$payload" | jq -r '.tool_response.interrupted // false' 2>/dev/null)"
-response_output="$(printf '%s' "$payload" | jq -r 'if (.tool_response|type)=="object" then ((.tool_response.stdout // "") + "\n" + (.tool_response.stderr // "") + "\n" + (.tool_response.llmContent // "" | tostring) + "\n" + (.tool_response.returnDisplay // "" | tostring)) else (.tool_response // "" | tostring) end' 2>/dev/null)"
 
 if [ "$event_name" = "PostToolUseFailure" ] || [ "$interrupted" = "true" ]; then
   result="fail"

@@ -166,6 +166,27 @@ type HookEvent = {
   payload: Record<string, unknown>;
 };
 
+type TextPart = { type: string; text?: string };
+
+export const composePostToolContent = (
+  baseContent: TextPart[],
+  outcomes: HookOutcome[],
+  pendingContexts: string[]
+): TextPart[] | undefined => {
+  const replacement = definedValues(outcomes.map(replacementTextOf)).at(-1);
+  const additionalTexts = [
+    ...definedValues(outcomes.map(blockingReasonOf)),
+    ...pendingContexts,
+  ];
+  if (replacement === undefined && additionalTexts.length === 0) return undefined;
+  return [
+    ...(replacement === undefined
+      ? baseContent
+      : [{ type: "text", text: replacement }]),
+    ...additionalTexts.map((text) => ({ type: "text", text })),
+  ];
+};
+
 export const runEventHooks = async ({
   hooksFile,
   pluginRoot,

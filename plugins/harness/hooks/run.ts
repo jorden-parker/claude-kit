@@ -18,6 +18,7 @@ import { decide as delegationRules } from "./delegation-rules.ts";
 import { decide as bashTrim, pruneSavedOutputs } from "./bash-trim.ts";
 import { decide as handbackTrim } from "./handback-trim.ts";
 import { decide as readGuard } from "./read-guard.ts";
+import { decide as reviewerGuard } from "./reviewer-guard.ts";
 import { decideFromTranscript as selfCheck } from "./self-check.ts";
 import { decideUncheckedFromTranscript as uncheckedGuard } from "./unchecked-guard.ts";
 import type { HookEvent, HookResult, SavedOutput } from "./types.ts";
@@ -36,6 +37,7 @@ const HOOKS: Record<string, (event: HookEvent) => HookResult> = {
   "delegation-rules": delegationRules,
   "handback-trim": handbackTrim,
   "read-guard": readGuard,
+  "reviewer-guard": reviewerGuard,
   "self-check": selfCheck,
   "unchecked-guard": uncheckedGuard,
 };
@@ -120,24 +122,90 @@ function emitResult(result: HookResult): number {
   return result?.exitCode ?? 0;
 }
 
-export async function runHook(name: string): Promise<number> {
-  const hook = HOOKS[name];
-  if (!hook) {
-    console.error(`guards: unknown hook ${name}`);
+type SpecificOutput = {
+  hookSpecificOutput?: Record<string, unknown>;
+  decision?: string;
+};
+
+function isBlocking(result: HookResult): boolean {
+  const output = result?.output as SpecificOutput | undefined;
+  const decision = output?.hookSpecificOutput?.permissionDecision;
+  return (
+    (result?.exitCode ?? 0) !== 0 ||
+    decision === "deny" ||
+    decision === "ask" ||
+    output?.decision === "block"
+  );
+}
+
+export function combineResults(results: HookResult[]): HookResult {
+  const produced = results.filter((result) => result);
+  const blocking = produced.find(isBlocking);
+  if (blocking) return blocking;
+  if (produced.length <= 1) return produced[0] ?? null;
+  const contexts = produced
+    .map(
+      (result) =>
+        (result?.output as SpecificOutput | undefined)?.hookSpecificOutput
+          ?.additionalContext
+    )
+    .filter((context): context is string => typeof context === "string");
+  const [first] = produced.filter((result) => result?.output);
+  const firstOutput = (first?.output ?? {}) as SpecificOutput;
+  const stderr = produced
+    .map((result) => result?.stderr)
+    .filter(Boolean)
+    .join("\n");
+  return {
+    ...(first ?? {}),
+    ...(first?.output
+      ? {
+          output: {
+            ...firstOutput,
+            hookSpecificOutput: {
+              ...firstOutput.hookSpecificOutput,
+              ...(contexts.length > 0
+                ? { additionalContext: contexts.join("\n\n") }
+                : {}),
+            },
+          },
+        }
+      : {}),
+    ...(stderr ? { stderr } : {}),
+    savedOutputs: produced.flatMap((result) => result?.savedOutputs ?? []),
+  };
+}
+
+function runOne(name: string, event: HookEvent): HookResult {
+  let result: HookResult;
+  try {
+    result = HOOKS[name]!(event);
+  } catch (error) {
+    appendHookLog(crashLine(name, event, error, new Date()));
+    return null;
+  }
+  appendHookLog(logLine(name, event, result, new Date()));
+  return result;
+}
+
+export async function runHook(names: string): Promise<number> {
+  const hookNames = names.split(",").filter(Boolean);
+  const unknownName = hookNames.find((name) => !HOOKS[name]);
+  if (hookNames.length === 0 || unknownName !== undefined) {
+    console.error(`guards: unknown hook ${unknownName ?? names}`);
     return 1;
   }
   const event = await readEvent();
   if (!event) return 0;
-  let result: HookResult;
-  try {
-    result = hook(event);
-  } catch (error) {
-    appendHookLog(crashLine(name, event, error, new Date()));
-    return 0;
+  const results: HookResult[] = [];
+  for (const name of hookNames) {
+    const result = runOne(name, event);
+    results.push(result);
+    if (isBlocking(result)) break;
   }
-  appendHookLog(logLine(name, event, result, new Date()));
-  saveOutputs(result?.savedOutputs);
-  return emitResult(result);
+  const combined = combineResults(results);
+  saveOutputs(combined?.savedOutputs);
+  return emitResult(combined);
 }
 
 if (import.meta.main) {

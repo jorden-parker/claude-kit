@@ -131,3 +131,15 @@ test("Qwen Code passes an edit to a server file", () =>
 
 test("Qwen Code passes after agent-browser console was run through the shell", () =>
   expect(blocks([qwenEditUi, qwenShellConsole])).toBe(false));
+
+test("decideFromTranscript reads nothing while the check is off", () => {
+  const earlier = process.env.GUARDS_BROWSER_CHECK;
+  delete process.env.GUARDS_BROWSER_CHECK;
+  try {
+    expect(
+      decideFromTranscript({ transcript_path: "/no/such/transcript.jsonl" })
+    ).toBeNull();
+  } finally {
+    if (earlier !== undefined) process.env.GUARDS_BROWSER_CHECK = earlier;
+  }
+});

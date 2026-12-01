@@ -5,7 +5,7 @@
     "moduleResolution": "bundler",
     "strict": true,
     "noEmit": true,
-    "typeRoots": ["./node_modules/@types", "./.claude-plugin/types"],
+    "typeRoots": ["../../node_modules/@types", "./.claude-plugin/types"],
     "types": ["bun", "claude-code"],
     "allowImportingTsExtensions": true,
     "skipLibCheck": true

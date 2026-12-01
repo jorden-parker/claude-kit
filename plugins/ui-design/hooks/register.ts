@@ -71,7 +71,7 @@ const DESIGN_MODES: readonly DesignMode[] = ["redesign", "new"];
 const DESIGN_COMMAND = "ui-design";
 const DESIGN_SKILL = "ui-design:ui-design";
 const DESIGN_COMMAND_PREFIXES = ["/ui-design ", "/ui-design:ui-design "];
-const DESIGN_MODE_SUGGESTIONS = [
+const SUBCOMMAND_SUGGESTIONS = [
   {
     text: "new",
     description: "Mockups of a screen or component that does not exist yet",
@@ -940,7 +940,7 @@ export const register: Register = (on) => {
     );
     if (!isFirstDesignArgument) return next(e);
     const { suggestions } = await next(e);
-    const matchingModes = DESIGN_MODE_SUGGESTIONS.filter((mode) =>
+    const matchingModes = SUBCOMMAND_SUGGESTIONS.filter((mode) =>
       mode.text.startsWith(e.token)
     );
     return { suggestions: [...suggestions, ...matchingModes] };

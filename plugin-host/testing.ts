@@ -154,6 +154,7 @@ const startMcpClient = async (installed: InstalledPlugin): Promise<ToolClient> =
       `${JSON.stringify({ jsonrpc: "2.0", id: latestRequestId, method, params })}\n`
     );
     const { value: responseLine } = await responseLines.next();
+    if (!responseLine) throw new Error(`${installed.pluginName}'s MCP server closed`);
     return JSON.parse(responseLine).result;
   };
   await request("initialize", { protocolVersion: "2025-06-18" });

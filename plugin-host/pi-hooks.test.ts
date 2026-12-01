@@ -3,9 +3,9 @@ import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { doesMatcherMatch } from "./command-hooks";
 import {
   createPiHookExtension,
-  doesMatcherMatch,
   toClaudeToolInput,
   toTranscriptLines,
 } from "./pi-hooks";

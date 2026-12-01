@@ -31,6 +31,16 @@ const HANDOFF_NUMBER_WIDTH = 3;
 
 export const QUALIFIED_MOVE_TOOL_NAME = "mcp__memory__move_note_folder";
 
+const MAX_SLUG_LENGTH = 60;
+
+export const toSlug = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-/, "")
+    .slice(0, MAX_SLUG_LENGTH)
+    .replace(/-$/, "");
+
 export const toProjectName = (folder: string) => {
   const lastSegment = folder.split("/").filter(Boolean).pop() ?? "";
   const projectName = lastSegment.replace(/[^A-Za-z0-9._-]+/g, "-");

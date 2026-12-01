@@ -12,7 +12,6 @@ exit_after_usage_request "$usage" "${1:-}"
 config_folder="${CRUSH_GLOBAL_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/crush}"
 staging_root="$config_folder/claude-kit"
 installer="$repository_root/plugin-host/crush-install.ts"
-failed_plugins=()
 
 has_crush_loadable_parts() {
   local part_name
@@ -26,7 +25,7 @@ has_crush_loadable_parts() {
 describe_install() {
   local plugin_folder="$1" staged_folder="$2" description="installed"
   [ -f "$staged_folder/plugin-host-server.mjs" ] &&
-    description="$description. Its tools run through an MCP server; panes, autocomplete and composer fill stay in Claude Code"
+    description="$description. Its tools run through an MCP server; $PANES_STAY_NOTE"
   if [ -f "$staged_folder/crush-hooks.mjs" ]; then
     description="$description. Only its hooks in portable-hooks/crush.json run, since Crush has hooks before a tool call and no others"
   elif uses_command_hooks "$plugin_folder"; then
@@ -37,40 +36,26 @@ describe_install() {
   echo "$description"
 }
 
+remove_plugin() { bun "$installer" remove "$config_folder" "$1"; }
+
 sync_plugin() {
-  local plugin_folder="${1%/}" plugin_name staged_folder problem
+  local plugin_folder="$1" plugin_name staged_folder problem
   plugin_name="$(read_plugin_name "$plugin_folder")"
   staged_folder="$staging_root/$plugin_name"
 
   if ! has_crush_loadable_parts "$plugin_folder"; then
-    bun "$installer" remove "$config_folder" "$plugin_name"
+    remove_plugin "$plugin_name"
     echo "$plugin_name: skipped. Nothing in it loads in Crush"
     return 0
   fi
 
-  if ! problem="$(stage_plugin crush "$plugin_folder" "$staged_folder" 2>&1 &&
-    bun "$installer" install "$config_folder" "$plugin_name" "$staged_folder" 2>&1)"; then
-    echo "$plugin_name: FAILED to install. $problem"
-    failed_plugins+=("$plugin_name")
+  if ! problem="$(stage_plugin crush "$plugin_folder" "$staged_folder" --install "$config_folder" 2>&1)"; then
+    mark_failed "$plugin_name" "$problem"
     return 0
   fi
   echo "$plugin_name: $(describe_install "$plugin_folder" "$staged_folder")"
 }
 
-remove_plugins_gone_from_repo() {
-  local manifest plugin_name
-  for manifest in "$staging_root"/*.files; do
-    [ -f "$manifest" ] || continue
-    plugin_name="$(basename "$manifest" .files)"
-    [ -d "$repository_root/plugins/$plugin_name" ] && continue
-    bun "$installer" remove "$config_folder" "$plugin_name"
-    echo "$plugin_name: removed, since it is no longer in this repo"
-  done
-}
-
 require_commands crush jq rsync bun node
 mkdir -p "$staging_root"
-select_plugin_folders "$@"
-[ "$#" -eq 0 ] && remove_plugins_gone_from_repo
-for plugin_folder in "${plugin_folders[@]}"; do sync_plugin "$plugin_folder"; done
-report_failed_plugins ${failed_plugins[@]+"${failed_plugins[@]}"}
+sync_plugins "$@"

@@ -1491,7 +1491,7 @@
     <div class="backdrop" hidden></div>
     <button id="sidebar-open" class="icon-button sidebar-open" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Open sidebar" hidden></button>
     <nav id="sidebar" aria-label="All notes"></nav>
-    <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="Resize sidebar" aria-valuemin="200" aria-valuemax="480" tabindex="0"></div>
+    <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar" aria-label="Resize sidebar" aria-valuemin="200" aria-valuemax="640" tabindex="0"></div>
     <main id="note" tabindex="-1" aria-busy="true">
       <p class="empty" role="status">Loading notes…</p>
     </main>
@@ -1563,21 +1563,21 @@
         sidebar: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>',
       };
 
-      const COLLAPSED_STORAGE_KEY = "claude-notes:collapsed";
+      const EXPANDED_STORAGE_KEY = "claude-notes:expanded";
 
-      const readCollapsedKeys = () => {
+      const readExpandedKeys = () => {
         try {
-          return new Set(JSON.parse(localStorage.getItem(COLLAPSED_STORAGE_KEY)) ?? []);
+          return new Set(JSON.parse(localStorage.getItem(EXPANDED_STORAGE_KEY)) ?? []);
         } catch (error) {
           return new Set();
         }
       };
 
-      const collapsedKeys = readCollapsedKeys();
+      const expandedKeys = readExpandedKeys();
 
-      const saveCollapsedKeys = () => {
+      const saveExpandedKeys = () => {
         try {
-          localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify([...collapsedKeys]));
+          localStorage.setItem(EXPANDED_STORAGE_KEY, JSON.stringify([...expandedKeys]));
         } catch (error) {
           return;
         }
@@ -1602,6 +1602,24 @@
       };
 
       selectedProject = readSelectedProject();
+
+      const LAST_NOTE_STORAGE_KEY = "claude-notes:last-note";
+
+      const readLastNoteHash = () => {
+        try {
+          return localStorage.getItem(LAST_NOTE_STORAGE_KEY) ?? "";
+        } catch (error) {
+          return "";
+        }
+      };
+
+      const saveLastNoteHash = (noteHash) => {
+        try {
+          localStorage.setItem(LAST_NOTE_STORAGE_KEY, noteHash);
+        } catch (error) {
+          return;
+        }
+      };
 
       const SIDEBAR_STORAGE_KEY = "claude-notes:sidebar";
 
@@ -1902,7 +1920,18 @@
       sidebarResizer.addEventListener("lostpointercapture", () => {
         delete document.body.dataset.resizing;
       });
-      sidebarResizer.addEventListener("dblclick", () => setSidebarWidth(USUAL_SIDEBAR_WIDTH));
+      const fitSidebarToContents = () => {
+        document.body.dataset.resizing = "";
+        setSidebarWidth(NARROWEST_SIDEBAR_WIDTH);
+        const cutOffWidths = [...sidebar.querySelectorAll("a[data-depth], a small, .note-title, .collapse-toggle > span")].map(
+          (row) => row.scrollWidth - row.clientWidth
+        );
+        setSidebarWidth(NARROWEST_SIDEBAR_WIDTH + Math.max(0, ...cutOffWidths));
+        sidebar.getBoundingClientRect();
+        delete document.body.dataset.resizing;
+      };
+
+      sidebarResizer.addEventListener("dblclick", fitSidebarToContents);
       sidebarResizer.addEventListener("keydown", (event) => {
         const widthByKey = {
           ArrowLeft: sidebarWidth - SIDEBAR_WIDTH_KEY_STEP,
@@ -1984,8 +2013,8 @@
         toggle.title = text;
         toggle.append(createIcon("chevron"), createElement("span", text));
         toggle.addEventListener("click", () => {
-          if (!collapsedKeys.delete(key)) collapsedKeys.add(key);
-          saveCollapsedKeys();
+          if (!expandedKeys.delete(key)) expandedKeys.add(key);
+          saveExpandedKeys();
           applySidebarVisibility();
         });
         heading.append(toggle);
@@ -2003,23 +2032,22 @@
       const applySidebarVisibility = () => {
         const query = filterInput.value.trim().toLowerCase();
         const isFiltering = query !== "";
-        const isProjectMode = selectedProject !== "";
         const links = [...sidebar.querySelectorAll("a[data-project]")];
+        const toggles = [...sidebar.querySelectorAll(".collapse-toggle")];
+        const collapsibleKeys = new Set(toggles.map((toggle) => toggle.dataset.key));
+        const isCollapsed = (key) => collapsibleKeys.has(key) && !expandedKeys.has(key);
         links.forEach((link) => {
-          const isCollapsed = (!isProjectMode && collapsedKeys.has(link.dataset.project)) || collapsedKeys.has(link.dataset.group);
           link.hidden = isFiltering
             ? !link.textContent.toLowerCase().includes(query)
-            : isCollapsed;
+            : isCollapsed(link.dataset.project) || isCollapsed(link.dataset.group);
         });
-        sidebar.querySelectorAll(".collapse-toggle").forEach((toggle) => {
+        toggles.forEach((toggle) => {
           const key = toggle.dataset.key;
           const heading = toggle.closest(".group-heading");
           const members = links.filter((link) => link.dataset.project === key || link.dataset.group === key);
           const hasVisibleMember = members.some((link) => !link.hidden);
-          const isCollapsed = collapsedKeys.has(key);
-          const isProjectCollapsed = !isProjectMode && collapsedKeys.has(heading.dataset.project);
-          toggle.setAttribute("aria-expanded", String(!isCollapsed || isFiltering));
-          heading.hidden = isFiltering ? !hasVisibleMember : isProjectCollapsed;
+          toggle.setAttribute("aria-expanded", String(!isCollapsed(key) || isFiltering));
+          heading.hidden = isFiltering ? !hasVisibleMember : isCollapsed(heading.dataset.project);
         });
         sidebar.querySelector(".no-matches").hidden = !isFiltering || links.some((link) => !link.hidden);
       };
@@ -2294,6 +2322,7 @@
       const render = () => {
         const { section, entry } = readSelection();
         document.title = entry ? `${formatEntryTitle(section, entry)} · ${section.title}` : "Claude notes";
+        if (entry) saveLastNoteHash(buildEntryHash(section, entry));
         renderSidebar(section, entry);
         if (!openEditor) renderEntry(section, entry);
       };
@@ -2700,6 +2729,7 @@
       setMenuOpen(false);
       setSidebarOpen(readIsSidebarOpen());
       setSidebarWidth(readSidebarWidth());
+      if (!location.hash && readLastNoteHash()) history.replaceState(null, "", readLastNoteHash());
       loadSections();
     </script>
   </body>

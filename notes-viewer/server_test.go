@@ -208,7 +208,7 @@ func TestPageHasCollapsibleGroupsFilterAndSections(t *testing.T) {
 	seedNotes(t)
 
 	page := requestPage("localhost:4000", "/").Body.String()
-	for _, expected := range []string{"claude-notes:collapsed", "entry-section", "entry-created", `"note-filter"`, "entry.groupTitle ??= entry.group"} {
+	for _, expected := range []string{"claude-notes:expanded", "entry-section", "entry-created", `"note-filter"`, "entry.groupTitle ??= entry.group"} {
 		if !strings.Contains(page, expected) {
 			t.Fatalf("page is missing %q", expected)
 		}
@@ -310,6 +310,27 @@ func TestPageHasResizableSidebarAndTitleThatFillsItsLine(t *testing.T) {
 	}
 	if strings.Contains(page, "text-wrap: balance;\n        overflow-wrap: anywhere;") {
 		t.Error("the note title still balances its lines instead of filling them")
+	}
+}
+
+func TestPageCollapsesFoldersRemembersLastNoteAndFitsSidebar(t *testing.T) {
+	seedNotes(t)
+
+	page := requestPage("localhost:4000", "/").Body.String()
+	for _, expected := range []string{
+		"claude-notes:expanded",
+		"claude-notes:last-note",
+		`addEventListener("dblclick", fitSidebarToContents)`,
+		"history.replaceState(null, \"\", readLastNoteHash())",
+	} {
+		if !strings.Contains(page, expected) {
+			t.Errorf("page is missing %q", expected)
+		}
+	}
+	for _, forbidden := range []string{"claude-notes:collapsed", "collapsedKeys"} {
+		if strings.Contains(page, forbidden) {
+			t.Errorf("page still has %q", forbidden)
+		}
 	}
 }
 

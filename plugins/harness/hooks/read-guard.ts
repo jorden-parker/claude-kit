@@ -14,7 +14,7 @@ import {
   type HookResult,
 } from "./types.ts";
 
-const DEFAULT_LINES = 300;
+export const DEFAULT_LINES = 300;
 const MAX_LIMIT_LINES = 300;
 const LONG_LINE_MIN_BYTES = 20_000;
 const LONG_LINE_MAX_NEWLINES = 20;

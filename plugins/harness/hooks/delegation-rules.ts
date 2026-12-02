@@ -13,16 +13,31 @@ function composeDelegationRules(delegationModel: string): string {
   const compactRunnerPath = process.env.CLAUDE_PLUGIN_ROOT
     ? `${process.env.CLAUDE_PLUGIN_ROOT}/bin/compact-run`
     : "<harness-plugin-path>/bin/compact-run";
-  return `# Use the least expensive complete workflow
-
-- Handle a bounded task directly: targeted reads, edits, writes and verification are allowed. Do not delegate a small task just to satisfy a character limit.
-- Send verbose research to harness:context-scout; ask for conclusions, evidence and path:line references rather than raw output.
-- Delegate well-specified implementation and its check together to harness:worker. Avoid writing a full implementation in the delegation prompt.
-${otherAgentRule}
-- Check the actual resolved model and total cost including retries before assuming delegation saves money. Saved per-agent model overrides remain authoritative.
-- Resume the same worker for corrections when the host supports resume; otherwise send a concise correction with the previous result. Escalate ambiguous work rather than repeatedly restarting cheap workers.
-- Batch related work. Run checks yourself or through a worker and report their result. Ask the user only for steps requiring their credentials, device or interaction.
-- For verbose commands use bun ${compactRunnerPath} <command> [arguments...] when available; it retains full logs and preserves exit status. Keep full logs in files and return short summaries. Start a fresh session at a task boundary when accumulated context is no longer useful; preserve useful context while completing a task.`;
+  const replyRule =
+    process.env.GUARDS_UNCHECKED_GUARD === "0"
+      ? []
+      : [
+          "- Check what your reply names before you send it. Keep a `Not checked:` line only for what cannot be checked from here, and say why.",
+        ];
+  const commitRule =
+    process.env.GUARDS_COMMIT_MESSAGE_GUARD === "0"
+      ? []
+      : [
+          "- A commit message is one lower-case conventional commit subject line, such as `fix(scope): deny a bare subject`, with no body. A trailer such as Co-Authored-By may stay.",
+        ];
+  return [
+    "# Use the least expensive complete workflow",
+    "",
+    "- Handle a bounded task directly: targeted reads, edits, writes and verification.",
+    "- Send verbose research to harness:context-scout; ask for conclusions, evidence and path:line references rather than raw output.",
+    "- Delegate well-specified implementation and its check together to harness:worker. Avoid writing a full implementation in the delegation prompt.",
+    otherAgentRule,
+    "- Resume the same worker for corrections when the host supports resume; otherwise send a concise correction with the previous result. Escalate ambiguous work rather than repeatedly restarting cheap workers.",
+    "- Batch related work. Run checks yourself or through a worker and report their result. Ask the user only for steps requiring their credentials, device or interaction.",
+    ...replyRule,
+    ...commitRule,
+    `- Long output is trimmed for you, with the full text saved to a file. A failing command is not trimmed: run a verbose check that may fail, such as a full test run, as bun ${compactRunnerPath} <command> [arguments...], which prints a short summary, saves the full log and keeps the exit status.`,
+  ].join("\n");
 }
 
 export function decide(_event: HookEvent): HookResult {

@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   additionalContextsOf,
   blockingReasonOf,
@@ -68,8 +71,12 @@ test("real guards trim output replaces the host result and retains its full log"
   const { replacementTextOf } = await import("./command-hooks");
   const pluginRoot = `${import.meta.dir}/../plugins/harness`;
   const original = Array.from({ length: 500 }, (_, index) => `line ${index} ${index === 250 ? "MIDDLE_SENTINEL" : "payload"}`).join("\n");
+  const previousHome = process.env.HOME;
+  process.env.HOME = await mkdtemp(join(tmpdir(), "command-hooks-home-"));
   const [outcome] = await runCommandHooks([{ type: "command", command: 'bun "${CLAUDE_PLUGIN_ROOT}/hooks/run.ts" bash-trim' }], pluginRoot, process.cwd(), {
     tool_name: "Bash", session_id: `test-${crypto.randomUUID()}`, tool_use_id: "trim", tool_response: { stdout: original, stderr: "" },
+  }).finally(() => {
+    process.env.HOME = previousHome;
   });
   const text = replacementTextOf(outcome!);
   expect(text).toBeDefined();

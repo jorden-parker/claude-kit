@@ -245,7 +245,7 @@ async function exportUsage(
     await rm(dir, { recursive: true, force: true });
   }
 }
-export async function loadCodeburnUsage(
+async function loadCodeburnUsage(
   home: string,
   entries: LedgerEntry[],
   calls: TranscriptCall[] = []
@@ -261,9 +261,6 @@ export async function loadCodeburnUsage(
     "UTC"
   );
   return parseExport(raw, entries, calls);
-}
-export async function loadDay(home: string, day: string, zone: string) {
-  return parseDay(await exportUsage(home, day, day, zone), day);
 }
 export function parseDay(data: any, day: string) {
   const v3 = data?.schema === "codeburn.export.v3";

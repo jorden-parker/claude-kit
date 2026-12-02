@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { decide } from "./bash-guard.ts";
 
 const decisionFor = (command: string, toolName = "Bash") =>
@@ -8,7 +8,16 @@ const decisionFor = (command: string, toolName = "Bash") =>
 const denied = (command: string) =>
   decisionFor(command)?.permissionDecision === "deny";
 
-test.each([
+const deniedUnderBridge = (command: string) => {
+  process.env.CLAUDE_KIT_HOOK_BRIDGE = "1";
+  return denied(command);
+};
+
+afterEach(() => {
+  delete process.env.CLAUDE_KIT_HOOK_BRIDGE;
+});
+
+const UNBOUNDED_COMMANDS = [
   "git log",
   "git -C /x log --stat",
   "git diff",
@@ -20,29 +29,9 @@ test.each([
   "GIT_PAGER=cat LESS=-R git diff HEAD~1",
   "cd /repo && git log",
   "git status; git diff HEAD~1",
-])("caps %s at 150 lines instead of denying", (command) => {
-  const decision = decisionFor(command);
-  expect(decision.updatedInput.command).toBe(`${command} | head -n 150`);
-  expect(decision.permissionDecision).toBeUndefined();
-  expect(decision.additionalContext).toContain("head -n 150");
-});
-
-test("a capped command keeps its other inputs", () => {
-  const result = decide({
-    tool_name: "Bash",
-    tool_input: { command: "git log", description: "Show history" },
-  }) as any;
-  expect(result.output.hookSpecificOutput.updatedInput).toEqual({
-    command: "git log | head -n 150",
-    description: "Show history",
-  });
-});
-
-test.each([
-  "cat package-lock.json",
-  "ls && cat go.sum",
   "find . | xargs rm",
   "find . -name x || tail -5 log",
+  "find . -name x 2>/dev/null",
   "git log && echo done",
   "git log &",
   "git diff > change.patch",
@@ -50,13 +39,36 @@ test.each([
   "find . -name '*.orig' -print -delete",
   "find . -name '*.ts' -exec wc -l {} +",
   "git log\ngit status",
-])("denies %s", (command) => expect(denied(command)).toBe(true));
+];
+
+test.each(UNBOUNDED_COMMANDS)(
+  "Claude Code runs %s unchanged, since bash-trim bounds its output afterwards",
+  (command) =>
+    expect(decide({ tool_name: "Bash", tool_input: { command } })).toBeNull()
+);
+
+test.each(UNBOUNDED_COMMANDS)(
+  "under a hook bridge %s is denied, since nothing trims its output there",
+  (command) => expect(deniedUnderBridge(command)).toBe(true)
+);
+
+test.each([
+  "cat package-lock.json",
+  "ls && cat go.sum",
+  "git log && cat package-lock.json",
+])("denies %s in Claude Code and under a hook bridge", (command) => {
+  expect(denied(command)).toBe(true);
+  expect(deniedUnderBridge(command)).toBe(true);
+});
 
 test.each([
   "git log --oneline -n 20",
   "git log -5",
   "git log | head -20",
   "git diff --stat",
+  "git diff --name-status main",
+  "git diff --numstat",
+  "git diff --quiet || echo changed",
   "git diff | head -50",
   "find . -maxdepth 2 -name x",
   "find . -name x | wc -l",
@@ -69,23 +81,16 @@ test.each([
   "echo PAGER=cat git log",
   "find . -name '*.ts' | xargs wc -l | sort -n | tail -25",
   "git log --stat | grep -v x | head -20",
-])("allows %s", (command) => expect(denied(command)).toBe(false));
+])("allows %s under a hook bridge too", (command) =>
+  expect(deniedUnderBridge(command)).toBe(false)
+);
 
 test("denial messages never point at the denied Glob or Grep tools", () => {
   const result = decide({ tool_input: { command: "find . -name '*.ts'" } });
   expect(JSON.stringify(result)).not.toMatch(/Glob|Grep/);
 });
 
-test("Qwen Code's shell tool is denied, since only Claude Code applies a rewritten command", () =>
+test("Qwen Code's shell tool is denied, since only Claude Code's Bash output is trimmed", () =>
   expect(decisionFor("git log", "run_shell_command").permissionDecision).toBe(
     "deny"
   ));
-
-test("under a hook bridge the command is denied, since the bridge cannot rewrite it", () => {
-  process.env.CLAUDE_KIT_HOOK_BRIDGE = "1";
-  try {
-    expect(decisionFor("git log").permissionDecision).toBe("deny");
-  } finally {
-    delete process.env.CLAUDE_KIT_HOOK_BRIDGE;
-  }
-});

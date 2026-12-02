@@ -12,6 +12,8 @@ Run `bun plugins/harness/bin/compare-runs.ts <baseline-folder> <candidate-folder
 
 Start a fresh Claude Code session on the work machine with the harness plugin enabled. Ask it to run a deterministic command printing a unique sentinel in the middle of 500 lines. Inspect the next outbound request through your approved local gateway diagnostic or harness transcript that reflects model input. Confirm the original middle text is replaced by the trim marker and the full log path works. A plugin unit test or a shortened terminal display alone is not evidence that the provider received less text. Do not capture credentials or project secrets.
 
+Output replacement covers a command that succeeds. A command that fails reaches a `PostToolUseFailure` hook, which cannot replace the result, so Claude Code's own cut of about 10,000 characters is all that bounds it; `compact-run` bounds it at the source. Because the trim bounds a successful `git log`, `git diff` or `find`, the harness no longer denies or rewrites those in Claude Code.
+
 The repository integration test checks the real harness hook through the host output adapter. Run the live check for each installed Claude Code version before relying on output replacement for savings. If the harness ignores replacement, use `bun <installed-harness-path>/bin/compact-run <command> [arguments...]` to produce a compact result at source. The runner retains stdout and stderr in a private temporary log, prints a bounded summary and returns the original exit status.
 
 ## Defaults and limits

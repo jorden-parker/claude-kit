@@ -21,9 +21,25 @@ test("adds the delegation rules as session context", () => {
   expect(contextOf(result)).toContain("harness:worker");
   expect(contextOf(result)).toContain("Handle a bounded task directly");
   expect(contextOf(result)).toContain("Resume the same worker");
-  expect(contextOf(result)).toContain(
-    "Saved per-agent model overrides remain authoritative"
-  );
+  expect(contextOf(result)).toContain("bin/compact-run <command>");
+});
+
+test("states the rules the reply and commit message guards enforce, so a first attempt passes them", () => {
+  const context = contextOf(decide(sessionStart));
+  expect(context).toContain("Check what your reply names before you send it");
+  expect(context).toContain("one lower-case conventional commit subject line");
+});
+
+test.each([
+  ["GUARDS_UNCHECKED_GUARD", "Not checked:"],
+  ["GUARDS_COMMIT_MESSAGE_GUARD", "commit message"],
+])("leaves out the rule of a guard turned off with %s=0", (variable, rule) => {
+  process.env[variable] = "0";
+  try {
+    expect(contextOf(decide(sessionStart))).not.toContain(rule);
+  } finally {
+    delete process.env[variable];
+  }
 });
 
 test("adds nothing when GUARDS_DELEGATE_GUARD is 0", () => {

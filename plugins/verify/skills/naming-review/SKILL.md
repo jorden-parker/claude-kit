@@ -1,11 +1,11 @@
 ---
 name: naming-review
-description: Review new and renamed identifiers in the git diff for clear, descriptive names and fix failures. Use before finishing any task that changed source code.
+description: Review new and renamed identifiers in the git diff for clear, descriptive names and fix failures. Use when the finish gate asks for a naming review or the user asks for one.
 ---
 
 # Naming review
 
-1. Run `git diff HEAD` (and read any untracked source files). List every new or renamed identifier: variables, constants, parameters, functions, methods, classes, types, files.
+1. Run `git diff HEAD -U0` and read the added lines, plus any untracked source files. Check every new or renamed identifier: variables, constants, parameters, functions, methods, classes, types, files. Write down only the ones that fail.
 2. For each identifier, ask: could a new teammate guess its contents or purpose without reading the body? If not, it fails.
 3. Check the mechanical rules:
    - No identifiers under 3 characters, except `i`, `j`, `k` loop indices and `e` for exceptions.

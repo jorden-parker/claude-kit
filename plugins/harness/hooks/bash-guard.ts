@@ -1,7 +1,6 @@
 import {
-  canRewriteInput,
   deny,
-  rewriteInput,
+  isOutputTrimmedAfter,
   type HookEvent,
   type HookResult,
 } from "./types.ts";
@@ -32,12 +31,7 @@ const unbounded = (command: string, boundingFlags: string[]) =>
     `${COMMAND_START}${command}\\b(?!${SEGMENT_BODY}(?:${boundingFlags.join("|")}))${SEGMENT_BODY}${NOT_BOUNDED}`
   );
 
-const MAX_LINES = 150;
-const OUTPUT_CAP = `| head -n ${MAX_LINES}`;
-const UNSAFE_TO_CAP =
-  /[<>#]|\s-(?:delete|exec|execdir|ok|okdir|fprint\w*|fls)\b/;
-
-type Rule = { pattern: RegExp; reason: string; isCappable: boolean };
+type Rule = { pattern: RegExp; reason: string; isBoundedByOutputTrim: boolean };
 
 const RULES: Rule[] = [
   {
@@ -47,29 +41,32 @@ const RULES: Rule[] = [
       "--max-count",
     ]),
     reason: "Unbounded git log. Use: git log --oneline -n 20",
-    isCappable: true,
+    isBoundedByOutputTrim: true,
   },
   {
     pattern: unbounded(`git\\s+${GIT_OPTIONS}diff`, [
       String.raw`--stat`,
       String.raw`--name-only`,
+      String.raw`--name-status`,
+      String.raw`--numstat`,
       String.raw`--shortstat`,
+      String.raw`--quiet`,
     ]),
     reason:
       "Unbounded git diff. Use --stat or --name-only first, or add | head -50",
-    isCappable: true,
+    isBoundedByOutputTrim: true,
   },
   {
     pattern: unbounded("find", [String.raw`-maxdepth`]),
     reason: "Unbounded find. Add -maxdepth N or | head -50.",
-    isCappable: true,
+    isBoundedByOutputTrim: true,
   },
   {
     pattern: new RegExp(
       `${COMMAND_START}(?:cat|less|more|bat)\\s${SEGMENT_BODY}\\b(?:${LOCKFILES.map((lockfileName) => lockfileName.replace(/\./g, "\\.")).join("|")})\\b${NOT_BOUNDED}`
     ),
     reason: "Lockfiles are huge. Grep for the package you need instead.",
-    isCappable: false,
+    isBoundedByOutputTrim: false,
   },
 ];
 
@@ -78,25 +75,13 @@ export const withoutQuotedText = (command: string) =>
     QUOTED_SEPARATOR.test(match) ? "''" : match
   );
 
-function endsTheCommand(stripped: string, pattern: RegExp): boolean {
-  const match = pattern.exec(stripped);
-  if (!match || UNSAFE_TO_CAP.test(match[0])) return false;
-  return stripped.slice(match.index + match[0].length).trim() === "";
-}
-
 export function decide(event: HookEvent): HookResult {
-  const input = event.tool_input ?? {};
-  const command: string = input.command ?? "";
+  const command: string = event.tool_input?.command ?? "";
   const stripped = withoutQuotedText(command);
-  const rule = RULES.find(({ pattern }) => pattern.test(stripped));
-  if (!rule) return null;
-  const isCapped =
-    rule.isCappable &&
-    canRewriteInput(event) &&
-    endsTheCommand(stripped, rule.pattern);
-  if (!isCapped) return deny(rule.reason);
-  return rewriteInput(
-    { ...input, command: `${command} ${OUTPUT_CAP}` },
-    `bash-guard capped this output with ${OUTPUT_CAP}. Bound it yourself (-n, --stat, --name-only, -maxdepth) to see a different part.`
+  const isTrimmedAfter = isOutputTrimmedAfter(event);
+  const rule = RULES.find(
+    ({ pattern, isBoundedByOutputTrim }) =>
+      !(isBoundedByOutputTrim && isTrimmedAfter) && pattern.test(stripped)
   );
+  return rule ? deny(rule.reason) : null;
 }

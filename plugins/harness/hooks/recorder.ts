@@ -12,11 +12,7 @@ export type RecorderStatus = {
   outcome: string;
   reason?: string;
 };
-export function saveRecorderStatus(
-  home: string,
-  outcome: string,
-  reason?: string
-) {
+function saveRecorderStatus(home: string, outcome: string, reason?: string) {
   const folder = join(home, ".cache/token-ledger");
   mkdirSync(folder, { recursive: true });
   const temporary = join(folder, `recorder-${crypto.randomUUID()}.tmp`);

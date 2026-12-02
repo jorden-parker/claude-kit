@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { formatHookBlocks } from "./hook-blocks.ts";
 
-test("hook blocks count denials from the hook log and Stop blocks from transcripts, per hook, for the given sessions only", () => {
+test("hook blocks count denials and harness Stop blocks from the hook log and other Stop blocks from transcripts, per hook, for the given sessions only", () => {
   const home = mkdtempSync(join(tmpdir(), "hook-blocks-"));
   try {
     mkdirSync(join(home, ".cache/guards"), { recursive: true });
@@ -13,6 +13,8 @@ test("hook blocks count denials from the hook log and Stop blocks from transcrip
       { hook: "bash-guard", session: "one", decision: "deny" },
       { hook: "read-guard", session: "one", decision: "allow" },
       { hook: "bash-guard", session: "other", decision: "deny" },
+      { hook: "unchecked-guard", session: "one", event: "Stop", exitCode: 2 },
+      { hook: "self-check", session: "other", event: "Stop", exitCode: 2 },
     ];
     writeFileSync(
       join(home, ".cache/guards/hooks.log"),
@@ -37,7 +39,10 @@ test("hook blocks count denials from the hook log and Stop blocks from transcrip
     );
     writeFileSync(
       join(root, "one/subagents/agent.jsonl"),
-      summary("one", ['["$HOME"/hooks/run.ts" browser-check]: fix'])
+      summary("one", [
+        '[bun "$HOME/hooks/run.ts" browser-check,self-check,unchecked-guard]: fix',
+        '["$HOME"/.claude/hooks/lint-fallow-gate.sh]: fix',
+      ])
     );
     writeFileSync(
       join(root, "other.jsonl"),
@@ -47,9 +52,12 @@ test("hook blocks count denials from the hook log and Stop blocks from transcrip
     expect(text).toContain("Hook denials: 2");
     expect(text).toContain("bash-guard 2");
     expect(text).not.toContain("read-guard");
-    expect(text).toContain("Stop and SubagentStop blocks: 3");
+    expect(text).toContain("Stop and SubagentStop blocks: 4");
     expect(text).toContain("naming-review-gate 2");
-    expect(text).toContain("browser-check 1");
+    expect(text).toContain("unchecked-guard 1");
+    expect(text).toContain("lint-fallow-gate 1");
+    expect(text).not.toContain("browser-check");
+    expect(text).not.toContain("self-check");
     expect(text).not.toContain("tdd-green-gate");
   } finally {
     rmSync(home, { recursive: true, force: true });

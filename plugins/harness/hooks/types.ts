@@ -47,11 +47,16 @@ export const ask = (reason: string): HookResult => ({
   },
 });
 
-const TOOLS_THAT_TAKE_A_REWRITE = ["Bash", "Read", "SubagentHandback"];
+const TOOLS_THAT_TAKE_A_REWRITE = ["Read", "SubagentHandback"];
+
+const isUnderHookBridge = () => process.env.CLAUDE_KIT_HOOK_BRIDGE === "1";
 
 export const canRewriteInput = (event: HookEvent) =>
-  process.env.CLAUDE_KIT_HOOK_BRIDGE !== "1" &&
+  !isUnderHookBridge() &&
   TOOLS_THAT_TAKE_A_REWRITE.includes(event.tool_name ?? "");
+
+export const isOutputTrimmedAfter = (event: HookEvent) =>
+  !isUnderHookBridge() && event.tool_name === "Bash";
 
 export const rewriteInput = (
   updatedInput: Record<string, any>,

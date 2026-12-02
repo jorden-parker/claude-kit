@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installPlugin, startPlugin, TARGET_NAMES } from "./testing";
 
@@ -15,6 +16,8 @@ const PLANNER_TOOL_NAMES = [
   "update_small_plan",
   "run_small-plans",
 ];
+
+const makeHookHome = () => mkdtemp(join(tmpdir(), "install-test-home-"));
 
 for (const target of TARGET_NAMES) {
   test(`${target}: a plugin with tools is installed with its tools and run tools`, async () => {
@@ -189,14 +192,20 @@ test("opencode: command hooks are installed as a plugin file that runs them", as
   });
 
   expect(hookPlugin.id).toBe("claude-kit-harness-hooks");
-  await expect(
-    toolHooks["execute.before"]!({
-      tool: "shell",
-      sessionID: "ses_main",
-      id: "call_1",
-      input: { command: "git log" },
-    })
-  ).rejects.toThrow("git log");
+  const previousHome = process.env.HOME;
+  process.env.HOME = await makeHookHome();
+  try {
+    await expect(
+      toolHooks["execute.before"]!({
+        tool: "shell",
+        sessionID: "ses_main",
+        id: "call_1",
+        input: { command: "git log" },
+      })
+    ).rejects.toThrow("git log");
+  } finally {
+    process.env.HOME = previousHome;
+  }
 });
 
 test("opencode 1.x: no hook plugin file is installed, since it loads another plugin shape", async () => {
@@ -217,6 +226,7 @@ const runCrushHook = async (
 ) => {
   const hookProcess = Bun.spawn(["node", join(installedFolder, "crush-hooks.mjs")], {
     cwd: workingDirectory,
+    env: { ...process.env, HOME: await makeHookHome() },
     stdin: new Blob([
       JSON.stringify({
         event: "PreToolUse",

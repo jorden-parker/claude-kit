@@ -9,7 +9,7 @@ export type DayUsage = ReturnType<typeof parseDay> & {
   cacheRead?: number;
   cacheWrite?: number;
 };
-export function dayPicker(day: string) {
+function dayPicker(day: string) {
   return (
     '<form method="get" class="day-picker"><label for="day">Date</label><div class="day-controls"><input autocomplete="off" id="day" name="day" type="date" required value="' +
     html(day) +

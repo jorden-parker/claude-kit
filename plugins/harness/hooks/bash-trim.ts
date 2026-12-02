@@ -140,6 +140,15 @@ function limitsFor(toolName: string): TrimLimits | null {
   return isTrimmedMcpTool ? MCP_LIMITS : null;
 }
 
+export function describeTrimCap(toolName: string): string | null {
+  const limits = limitsFor(toolName);
+  if (!limits) return null;
+  const lineCap = Number.isFinite(limits.maxLineChars)
+    ? `, ${limits.maxLineChars} characters a line`
+    : "";
+  return `bash-trim caps at ${limits.maxLines} lines${lineCap}, ${limits.maxCharacters.toLocaleString("en-US")} characters`;
+}
+
 const SAVED_OUTPUT_MAX_AGE_MILLISECONDS = 7 * 24 * 60 * 60 * 1000;
 
 export function pruneSavedOutputs(folder: string, now = Date.now()): void {

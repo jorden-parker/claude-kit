@@ -1,4 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
+import { describeTrimCap } from "./bash-trim.ts";
+import { DEFAULT_LINES as READ_CAP_LINES } from "./read-guard.ts";
 import { summarizeRuns } from "../bin/compare-runs.ts";
 import { groupAnswers, scale } from "./checkins.ts";
 import {
@@ -270,7 +272,7 @@ function nudgeGrowth(): number {
   return configured > 0 ? configured : DEFAULT_NUDGE_GROWTH_TOKENS;
 }
 
-export function transcriptSessionState(
+function transcriptSessionState(
   transcript: string
 ): "working" | "response-finished" | "unknown" {
   for (const line of transcript.split("\n").reverse()) {
@@ -401,18 +403,15 @@ function describeTools(resultCharactersByTool: Record<string, number>) {
 }
 
 const CAP_REPORTED_TOOLS = 10;
-const GUARDS_SHELL_TOOLS = ["Bash", "run_shell_command"];
-const GUARDS_SHELL_CAP =
-  "bash-trim caps at 80 lines, 400 characters a line, 4,000 characters";
-const GUARDS_MCP_CAP =
-  "bash-trim caps at 300 lines (off when GUARDS_MCP_TRIM=0)";
-const GUARDS_READ_CAP = "read-guard caps at 150 lines (300 with a limit)";
-
 function describeGuardCap(toolName: string): string {
-  if (GUARDS_SHELL_TOOLS.includes(toolName)) return GUARDS_SHELL_CAP;
-  if (toolName === "Read") return GUARDS_READ_CAP;
-  if (toolName.startsWith("mcp__")) return GUARDS_MCP_CAP;
-  return "no guards cap";
+  if (toolName === "Read")
+    return `read-guard caps at ${READ_CAP_LINES} lines a Read`;
+  const trimCap = describeTrimCap(toolName);
+  if (toolName.startsWith("mcp__"))
+    return trimCap
+      ? `${trimCap} (off when GUARDS_MCP_TRIM=0)`
+      : "no guards cap (GUARDS_MCP_TRIM=0)";
+  return trimCap ?? "no guards cap";
 }
 
 function describeToolCaps(entries: LedgerEntry[]): string[] {

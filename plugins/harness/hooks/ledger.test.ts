@@ -44,7 +44,13 @@ const entryWithTools = (
 
 test("formatReport lists the biggest tools beside the guards caps", () => {
   const report = formatReport([
-    entryWithTools("session-1", { Bash: 20_000, Read: 5000, Agent: 1000 }),
+    entryWithTools("session-1", {
+      Bash: 20_000,
+      Read: 5000,
+      Agent: 1000,
+      WebSearch: 900,
+      Edit: 800,
+    }),
     entryWithTools("session-2", {
       Bash: 10_000,
       mcp__notes__list: 8000,
@@ -59,12 +65,18 @@ test("formatReport lists the biggest tools beside the guards caps", () => {
   expect(report).toContain(`  Bash 30k chars: ${shellCap}`);
   expect(report).toContain(`  run_shell_command 2k chars: ${shellCap}`);
   expect(report).toContain(
-    "  mcp__notes__list 8k chars: bash-trim caps at 300 lines (off when GUARDS_MCP_TRIM=0)"
+    "  mcp__notes__list 8k chars: bash-trim caps at 300 lines, 8,000 characters (off when GUARDS_MCP_TRIM=0)"
   );
   expect(report).toContain(
-    "  Read 5k chars: read-guard caps at 150 lines (300 with a limit)"
+    "  Read 5k chars: read-guard caps at 300 lines a Read"
   );
-  expect(report).toContain("  Agent 1k chars: no guards cap");
+  expect(report).toContain(
+    "  Agent 1k chars: bash-trim caps at 300 lines, 4,000 characters"
+  );
+  expect(report).toContain(
+    "  WebSearch 1k chars: bash-trim caps at 300 lines, 8,000 characters"
+  );
+  expect(report).toContain("  Edit 1k chars: no guards cap");
   expect(report.indexOf("  Bash 30k")).toBeLessThan(
     report.indexOf("  mcp__notes__list 8k")
   );

@@ -45,7 +45,7 @@ Categories: `fact`, `finding`, `decision`, `reference`, and `debugging`. Debuggi
 ## Tidying notes (`/tidy-notes`)
 
 - `/tidy-notes`, `/tidy-notes apply` and `/tidy-notes terms` run directly in the command hook without invoking an LLM turn.
-- The deferred `tidy_notes` tool remains registered for natural-language and skill-menu invocations.
+- The deferred `tidy_notes` tool remains registered for natural-language invocations.
 - Formats LF line endings, trailing whitespace, blank lines, heading spacing, bullet markers, front matter key ordering, and repeated handoff titles while verifying that content is preserved before writing.
 - Puts each title in title case: the front matter `title` of a handoff, project note or small plan, and the first `#` heading of a brainstorm file. Only the case of letters changes. Small words inside the title are lowered (`Add the Viewer`), and abbreviations and product names take the casing in the terms list (`API`, `TUI`, `GitHub`, `macOS`).
 - Puts known hyphenated names in backticks wherever they stand as a word, in titles and in the text: `claude-kit` becomes `` `claude-kit` ``. A name is known when it is a lowercase hyphenated project folder in one of the four stores, or a lowercase hyphenated line in the terms file. Front matter other than the title, code blocks, text already in backticks, links, paths, URLs, flags and file names are left alone, and so is a title that the backticks would push past 100 characters.

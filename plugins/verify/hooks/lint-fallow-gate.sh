@@ -26,7 +26,7 @@ turn_changed_or_delegated="$(jq -rs '
     or (.type == "user" and .provenance == "real_user");
   def is_read_only_agent:
     (.input.subagent_type // "") | IN(
-      "diagnose:root-cause",
+      "root-cause:investigator",
       "harness:context-scout",
       "harness:web-researcher",
       "harness:reviewer",

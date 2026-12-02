@@ -14,9 +14,10 @@ RETIRED_PLUGINS=(
   code-style:verify tdd:verify quality-gates:verify
   handoff:memory project-notes:memory tidy-notes:memory
   brainstorm:planner small-plans:planner
+  diagnose:root-cause
 )
 
-ADDED_PLUGINS=(diagnose)
+ADDED_PLUGINS=(root-cause)
 
 retired_plugin_names_json() {
   printf '%s\n' "${RETIRED_PLUGINS[@]%%:*}" | jq -R . | jq -sc .
@@ -93,14 +94,14 @@ write_profile() {
   [ -f "$settings_path" ] || echo '{}' > "$settings_path"
   jq --arg profile "$profile_name" --argjson retired_names "$(retired_plugin_names_json)" '
     ["harness", "memory"] as $base |
-    (if $profile == "coding" then ["verify", "draft-pr", "diagnose"]
-     elif $profile == "ui" then ["verify", "draft-pr", "ui-design", "diagnose"]
-     elif $profile == "planning" then ["planner", "prompt-optimizer", "diagnose"]
+    (if $profile == "coding" then ["verify", "draft-pr", "root-cause"]
+     elif $profile == "ui" then ["verify", "draft-pr", "ui-design", "root-cause"]
+     elif $profile == "planning" then ["planner", "prompt-optimizer", "root-cause"]
      else [] end) as $extras |
     ($base + $extras) as $enabled |
     reduce $retired_names[] as $retired
       (. ; del(.enabledPlugins[($retired + "@claude-kit")])) |
-    reduce ["harness", "verify", "memory", "planner", "draft-pr", "ui-design", "prompt-optimizer", "diagnose"][] as $plugin
+    reduce ["harness", "verify", "memory", "planner", "draft-pr", "ui-design", "prompt-optimizer", "root-cause"][] as $plugin
       (. ; .enabledPlugins[($plugin + "@claude-kit")] = ($enabled | index($plugin) != null)) |
     .enabledPlugins["vercel@claude-plugins-official"] = ($profile == "ui") |
     .enabledPlugins["frontend-design@claude-plugins-official"] = ($profile == "ui")
@@ -227,10 +228,24 @@ done < <(jq -r --argjson retired_names "$(retired_plugin_names_json)" '.installe
 state_directory="${CLAUDE_KIT_STATE_DIR:-$HOME/.local/share/claude-kit}"
 added_plugins_file="$state_directory/added-plugins"
 is_installed() {
+  local ensured_replacement
+  for ensured_replacement in "${ensured_replacements[@]+"${ensured_replacements[@]}"}"; do
+    if [ "${ensured_replacement%%|*}" = "$1" ]; then return 0; fi
+  done
   jq -e --arg id "$1" '.installed[] | select(.id == $id)' <<<"$inventory" >/dev/null
 }
+was_added_before() {
+  local retired_pair
+  if grep -qxF -- "$1" "$added_plugins_file" 2>/dev/null; then return 0; fi
+  for retired_pair in "${RETIRED_PLUGINS[@]}"; do
+    if [ "${retired_pair#*:}" = "$1" ] && grep -qxF -- "${retired_pair%%:*}" "$added_plugins_file" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
 for added_plugin in "${ADDED_PLUGINS[@]}"; do
-  if grep -qxF -- "$added_plugin" "$added_plugins_file" 2>/dev/null; then continue; fi
+  if was_added_before "$added_plugin"; then continue; fi
   if ! is_installed "harness@claude-kit"; then continue; fi
   if ! is_installed "$added_plugin@claude-kit"; then
     if ! claude plugin install "$added_plugin@claude-kit" --scope user; then

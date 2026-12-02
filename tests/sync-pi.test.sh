@@ -48,9 +48,9 @@ for module_plugin in planner ui-design draft-pr memory; do
 done
 expect "ui-design ships its skill" manifest_has ui-design '.pi.skills == ["./skills"]'
 expect "ui-design ships the skill its command loads" test -f "$package_root/ui-design/skills/ui-design/SKILL.md"
-installs_no_menu_skill() { ! compgen -G "$package_root/*/skills/*-menu" >/dev/null; }
-expect "no -menu skill is installed, an earlier sync's included, since pi lists the commands themselves" installs_no_menu_skill
-expect "a plugin whose only skills were -menu skills names no skills" manifest_has memory '.pi | has("skills") | not'
+removes_the_earlier_menu_skill() { ! compgen -G "$package_root/*/skills/*-menu" >/dev/null; }
+expect "a -menu skill an earlier sync left is removed, now that no plugin has one" removes_the_earlier_menu_skill
+expect "a plugin with no skills names no skills" manifest_has memory '.pi | has("skills") | not'
 expect "planner ships its prompt template" test -f "$package_root/planner/prompts/small-plans.md"
 expect "memory ships its prompt template" test -f "$package_root/memory/prompts/handoff.md"
 expect "a prompt-only plugin ships no extension" test ! -e "$package_root/prompt-optimizer/plugin-host-extension.js"

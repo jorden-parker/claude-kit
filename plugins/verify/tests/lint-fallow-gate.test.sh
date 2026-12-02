@@ -100,12 +100,12 @@ write_transcript "$read_only_agent_transcript" \
 run_gate read-only-agent "$read_only_agent_transcript" ""
 expect_exit "a main session that only delegated to a read-only agent is not checked" 0 $?
 
-root_cause_agent_transcript="$fixture_directory/root-cause-agent.jsonl"
-write_transcript "$root_cause_agent_transcript" \
+investigator_transcript="$fixture_directory/investigator-agent.jsonl"
+write_transcript "$investigator_transcript" \
   "$(user_prompt_line "why does this error happen")" \
-  '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"tool","name":"Agent","input":{"subagent_type":"diagnose:root-cause","prompt":"TypeError in app.ts"}}]}}'
-run_gate root-cause-agent "$root_cause_agent_transcript" ""
-expect_exit "a main session that only delegated to the root-cause agent is not checked" 0 $?
+  '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"tool","name":"Agent","input":{"subagent_type":"root-cause:investigator","prompt":"TypeError in app.ts"}}]}}'
+run_gate investigator-agent "$investigator_transcript" ""
+expect_exit "a main session that only delegated to the root-cause investigator is not checked" 0 $?
 
 delegating_transcript="$fixture_directory/delegating.jsonl"
 write_transcript "$delegating_transcript" \

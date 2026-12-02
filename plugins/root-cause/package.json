@@ -1,5 +1,5 @@
 {
-  "name": "diagnose",
+  "name": "root-cause",
   "private": true,
   "scripts": {
     "test": "claude plugin test .",

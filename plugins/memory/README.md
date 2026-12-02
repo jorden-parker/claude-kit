@@ -16,6 +16,7 @@ Session memory and note management for Claude Code: `/handoff`, `/project-note`,
 | `/project-notes audit`                 | Report (and fix) note folders filed under a worktree name instead of the repository name               |
 | `/tidy-notes`                          | Dry-run Markdown formatting check across all four note stores (no LLM turn)                            |
 | `/tidy-notes apply`                    | Reformat saved Markdown notes in place without changing their content (no LLM turn)                    |
+| `/tidy-notes terms`                    | Ask how each title word that may be a name or an abbreviation is written, and save the answers         |
 
 Typing `/handoff `, `/project-notes `, or `/tidy-notes ` suggests its subcommands.
 
@@ -43,9 +44,16 @@ Categories: `fact`, `finding`, `decision`, `reference`, and `debugging`. Debuggi
 
 ## Tidying notes (`/tidy-notes`)
 
-- `/tidy-notes` and `/tidy-notes apply` run directly in the command hook without invoking an LLM turn.
+- `/tidy-notes`, `/tidy-notes apply` and `/tidy-notes terms` run directly in the command hook without invoking an LLM turn.
 - The deferred `tidy_notes` tool remains registered for natural-language and skill-menu invocations.
 - Formats LF line endings, trailing whitespace, blank lines, heading spacing, bullet markers, front matter key ordering, and repeated handoff titles while verifying that content is preserved before writing.
+- Puts each title in title case: the front matter `title` of a handoff, project note or small plan, and the first `#` heading of a brainstorm file. Only the case of letters changes. Small words inside the title are lowered (`Add the Viewer`), and abbreviations and product names take the casing in the terms list (`API`, `TUI`, `GitHub`, `macOS`).
+- Puts known hyphenated names in backticks wherever they stand as a word, in titles and in the text: `claude-kit` becomes `` `claude-kit` ``. A name is known when it is a lowercase hyphenated project folder in one of the four stores, or a lowercase hyphenated line in the terms file. Front matter other than the title, code blocks, text already in backticks, links, paths, URLs, flags and file names are left alone, and so is a title that the backticks would push past 100 characters.
+- Leaves code as written: text in backticks, file names, paths, flags, names with an inner capital or an underscore, and lowercase hyphenated names such as `claude-kit`.
+- Reads your own terms from `~/.config/claude-kit/title-terms.txt` (override with `TITLE_TERMS_FILE`): one term per line, in the casing it should keep, with `#` starting a comment line. A term is a single word, so a line with a space is ignored. Your terms win over the built-in ones in `hooks/title-case.ts`. `claude-kit notes` reads the same file and keeps the same built-in list in `notes-viewer/title_case.go`, so change both lists together.
+- `/tidy-notes terms` fills that file by asking. It looks for words that are probably names or abbreviations and asks about each in the question dialog, with the likely answers as options and free text under "Other". Each answer is added to the file, so a word is asked about once. Closing the dialog keeps the answers given so far, and a typed answer that is a different word skips that one.
+- A title word is asked about when your notes point to it being a name: the notes mostly write it with capitals inside it (`MLX`, `FooBar`), they mostly use it as a short command in backticks (`` `cl logs` ``), it is a project folder's name, or it is two to five letters with no vowel (`cfg`). Words in the terms list and code are never asked about. A dry run and an apply list the words still waiting.
+- A hyphenated word is asked about when the notes put it in backticks in some places and leave it bare in others (`` `bash-trim` `` and bash-trim). Answering that it is a name saves it in lowercase, so it gets backticks everywhere; answering that it is ordinary words saves it capitalized (`First-Token`), which is how titles then write it.
 
 ## Storage
 

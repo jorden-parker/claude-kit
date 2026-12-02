@@ -36,6 +36,8 @@ viewer and `/project-notes audit` still read the ones you have:
 - `/project-notes audit` finds notes, handoffs, plans and brainstorms saved under a worktree's or other folder's name and moves them under the repository's name
 - A slug is the title in lowercase letters, digits and hyphens, 60 characters at most
 - Handoffs, project notes and small plans start with front matter: `title`, `project`, `created` (UTC), then the fields of their kind. The title is a short name of the work
+- Titles are in title case: `/tidy-notes apply` rewrites them in the files and the notes viewer shows them the same way. Abbreviations and product names take the casing in a terms list (`API`, `GitHub`, `macOS`), and code in backticks, file names, paths, flags and lowercase hyphenated names such as `claude-kit` are left as written. Your own commands and product names go in `~/.config/claude-kit/title-terms.txt` (override with `TITLE_TERMS_FILE`), one per line in the casing they should keep: `/tidy-notes terms` asks about each word that looks like a name or an abbreviation and adds your answers there
+- Hyphenated project names are in backticks: `/tidy-notes apply` wraps every lowercase hyphenated project folder name, and every lowercase hyphenated name in the terms file, wherever it stands bare in a saved note. `/tidy-notes terms` asks about hyphenated words the notes backtick only sometimes
 - Brainstorm plans keep their own format, a `# Plan:` heading with `- Status:` lines, an `index.md` per run and step files
 - One local web page shows all four, picked from its sidebar: run `claude-kit notes` in a terminal (see [Notes viewer](#notes-viewer))
 

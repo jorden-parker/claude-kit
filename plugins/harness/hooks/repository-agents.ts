@@ -1,4 +1,5 @@
 export const REPOSITORY_AGENT_TYPES: readonly string[] = [
+  "diagnose:root-cause",
   "harness:context-scout",
   "harness:generalist",
   "harness:planner",

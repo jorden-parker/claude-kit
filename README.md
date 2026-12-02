@@ -16,7 +16,6 @@ install any of them on its own. Sync scripts install the same plugins into
 | [prompt-optimizer](plugins/prompt-optimizer/) | `/optimize` rewrites a draft prompt with repo context and fills it into the composer. |
 | [draft-pr](plugins/draft-pr/)                 | `/draft-pr`, `/draft-pr-review`: drafts in the browser, posted only when you click.   |
 | [root-cause](plugins/root-cause/)             | `/root-cause`, with `fix` and `plan` routes: finds and proves the root cause of an error from a screenshot, a pasted message or a failing command with Matt Pocock's `diagnosing-bugs` method, running every check itself, then fixes a small cause in the session or saves a larger fix as a small plan. |
-| [ui-design](plugins/ui-design/)               | `/ui-design`, with `new`, `redesign`, `audit`, `apply`, `fix` and `gallery` modes: mockups in the project's own theme, opened in the browser, a consistency audit, fixes for its findings, and a gallery of every saved design and audit. |
 
 ## Saved notes
 
@@ -97,7 +96,7 @@ claude-kit ledger [verify|analyze|...]         # the token ledger from the harne
 
 On a machine with only the marketplace, run or link `~/.claude/plugins/marketplaces/claude-kit/claude-kit` instead.
 
-`claude-kit update` sets up a machine and brings every installed claude-kit plugin up to date in one run. A plugin retired into another one (guards, tdd, handoff, brainstorm and the rest) is replaced by the plugin that took it over, in the same scope. A plugin that is not installed yet is installed with `claude plugin install <plugin>@claude-kit --scope user`. The one exception is a plugin added to claude-kit after your install, which today is `root-cause`: the update installs it for your user, once. Each plugin update is recorded as a fix, so `claude-kit ledger verify` can compare sessions before and after it. The first run, by its path, links it onto the PATH; after that `claude-kit update` works from any terminal:
+`claude-kit update` sets up a machine and brings every installed claude-kit plugin up to date in one run. A plugin retired into another one (guards, tdd, handoff, brainstorm and the rest) is replaced by the plugin that took it over, in the same scope. A plugin that is not installed yet is installed with `claude plugin install <plugin>@claude-kit --scope user`. The one exception is a plugin added to claude-kit after your install, which today is `root-cause`: the update installs it for your user, once. A plugin removed from claude-kit with nothing in its place, which today is `ui-design`, is uninstalled. Each plugin update is recorded as a fix, so `claude-kit ledger verify` can compare sessions before and after it. The first run, by its path, links it onto the PATH; after that `claude-kit update` works from any terminal:
 
 ```
 ~/src/claude-kit/claude-kit update
@@ -121,7 +120,7 @@ Use `claude-kit profile coding|ui|planning|notes` in a project to load the plugi
 
 - Every profile keeps `harness` and `memory`.
 - Coding adds `verify`, `draft-pr` and `root-cause`.
-- UI adds those plus `ui-design`, Vercel and frontend-design.
+- UI adds those plus Vercel and frontend-design.
 - Planning adds `planner`, `prompt-optimizer` and `root-cause`.
 - Notes keeps only `harness` and `memory`.
 
@@ -184,7 +183,7 @@ store) and offers what it registers to each tool in the form that tool loads:
 | Slash commands | `commands/<name>.md` | the same pi extension, which calls `pi.registerCommand` |
 | Store | `~/.qwen/claude-kit-store/<plugin>.json` | `~/.pi/agent/claude-kit-store/<plugin>.json` |
 
-- Tools keep their Claude Code names, such as `mcp__ui-design__render_design`,
+- Tools keep their Claude Code names, such as `mcp__draft-pr__render_pr_draft`,
   so the skills call them unchanged.
 - Each registered command also becomes a tool, `mcp__<plugin>__run_<command>`. In
   Qwen Code the generated slash command tells the model to call it with the arguments
@@ -225,7 +224,7 @@ servers on install.
   Claude Code's transcript format may never block in Qwen Code; the script warns for
   each.
 - **register.ts plugins** (`harness`, `memory`, `planner`, `prompt-optimizer`,
-  `draft-pr`, `ui-design`, `root-cause`) are installed with their MCP server and commands. Their
+  `draft-pr`, `root-cause`) are installed with their MCP server and commands. Their
   `hooks/hooks.json` is dropped, command hooks included, so Qwen Code does not warn
   about an invalid `modules` hook event.
 - **Output styles** (harness's ADHD style) are copied to `~/.qwen/output-styles/`,
@@ -376,30 +375,6 @@ Codex home. It needs `codex`, `jq`, `rsync`, `bun` and `node`. `CODEX_HOME` over
   format. Agents are not ported.
 - A full sync removes plugins that left the repo with `codex plugin remove`.
 
-## Design Studio
-
-A standalone tool, outside any Claude Code session. It writes fresh UI mockups
-with a local Qwen model and renders them with the ui-design plugin's own tools.
-
-```
-design-studio/cli.ts "Onboarding screen for a recipe app" --variants 2 --size 9b --project ~/src/my-app
-```
-
-- It opens a monitor page in the browser: the steps, every model call with its
-  token counts and speed, and the model's output as it is written. The same
-  steps print in the terminal. `--no-open` leaves the browser alone.
-- The model is the claude-lite size you name with `--size`, or claude-lite's
-  default. `CLAUDE_LITE_HOME` overrides `~/src/claude-lite`. The size's model
-  must already be built (`cl ollama <size>`).
-- The project's saved theme (`.claude/ui-design/theme.json`) is reused. With
-  none, the studio writes a starter theme from a ui-ux-pro-max palette.
-- Each variant follows one ui-ux-pro-max direction. `UI_UX_PRO_MAX_HOME`
-  overrides `~/.claude/skills/ui-ux-pro-max`.
-- The plugin's `render_design` checks the variants. A refusal goes back to the
-  model, twice at most; a variant still refused is dropped.
-- The design page lands in `<project>/.claude/ui-design/` and opens in the
-  browser. Needs `bun`, `python3` and a running Ollama. Tests: `bun test design-studio`.
-
 ## Layout
 
 ```
@@ -408,7 +383,6 @@ plugins/<name>/                   one plugin: its own plugin.json, README, packa
 plugin-host/                      runs register.ts plugins and command hooks outside Claude Code (engine, MCP server, hook bridges, build)
 notes-viewer/                     claude-kit notes: the local web page for saved notes (Go)
 agent-models/                     claude-kit agent-models: the terminal UI that picks each subagent's model (Go)
-design-studio/                    standalone tool: fresh mockups from a local Qwen model, with a live monitor page
 sync-qwen, sync-pi, sync-opencode, sync-crush, sync-codex   install the plugins into Qwen Code, pi, OpenCode, Crush and Codex
 claude-kit update                 sets up the marketplace, updates every installed claude-kit plugin, syncs the other tools
 claude-kit profile <name>         turns plugins on or off for the project in the current folder

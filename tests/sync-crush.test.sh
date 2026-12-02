@@ -36,7 +36,7 @@ fragment_has() { grep -qF -- "$2" "$config/claude-kit/$1.crushrc"; }
 sources_fragment() { grep -qxF -- "source '$config/claude-kit/$1.crushrc'" "$generated_config"; }
 sources_every_tool_plugin() {
   local plugin_name
-  for plugin_name in planner ui-design draft-pr memory harness; do
+  for plugin_name in planner draft-pr memory harness; do
     sources_fragment "$plugin_name" && fragment_has "$plugin_name" "mcp add $plugin_name --command node" || return 1
   done
 }

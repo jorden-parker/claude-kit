@@ -31,8 +31,6 @@ importers:
 
   plugins/prompt-optimizer: {}
 
-  plugins/ui-design: {}
-
   plugins/verify: {}
 
 packages:

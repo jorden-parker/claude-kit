@@ -98,7 +98,7 @@ if should_check plugin-host; then
   tsc -p plugin-host
 fi
 
-for bun_folder in plugin-host design-studio; do
+for bun_folder in plugin-host; do
   should_check "$bun_folder" || continue
   echo "check: $bun_folder"
   run_outside_the_commit_hook bun test "$bun_folder"

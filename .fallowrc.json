@@ -4,15 +4,14 @@
   // draft-pr starts its server script with node, which fallow cannot see either.
   // plugin-host/build.ts is run by sync-qwen, sync-pi, sync-opencode and sync-crush, and it writes the entry file that imports targets.ts.
   // plugin-host/opencode-install.ts is run by sync-opencode, and plugin-host/crush-install.ts by sync-crush.
-  // design-studio/cli.ts and plugins/ui-design/gallery.ts are run directly with bun, and plugins/harness/hooks/ledger-run.ts by bin/claude-ledger.
+  // plugins/harness/hooks/ledger-run.ts is run by bin/claude-ledger.
   // theme/kit-theme.css is not imported: tests/repository.test.sh checks that every plugin page carries a copy of it.
   "ignorePatterns": ["theme/**"],
-  "entry": ["design-studio/cli.ts", "plugins/ui-design/gallery.ts","design-studio/*.test.ts", "plugins/*/hooks/register.ts", "plugins/*/hooks/register.tsx", "plugins/*/hooks/run.ts", "plugins/harness/hooks/ledger-run.ts", "plugins/*/hooks/*.test.ts", "plugins/*/server/*.mjs", "plugin-host/build.ts", "plugin-host/opencode-install.ts", "plugin-host/crush-install.ts", "plugin-host/targets.ts", "plugin-host/**/*.test.ts"],
+  "entry": ["plugins/*/hooks/register.ts", "plugins/*/hooks/register.tsx", "plugins/*/hooks/run.ts", "plugins/harness/hooks/ledger-run.ts", "plugins/*/hooks/*.test.ts", "plugins/*/server/*.mjs", "plugin-host/build.ts", "plugin-host/opencode-install.ts", "plugin-host/crush-install.ts", "plugin-host/targets.ts", "plugin-host/**/*.test.ts"],
   // Each harness guard module exports decide, and run.ts imports them under distinct aliases.
   "ignoreExports": [{ "file": "plugins/harness/hooks/*.ts", "exports": ["decide"] }],
   "duplicates": {
     // describeRecentMessages is copied between prompt-optimizer and memory on purpose: plugins must be self-contained.
-    // formatFileStamp and escapeHtml are copied between draft-pr and design for the same reason.
     // resolveProjectName, toProjectName, trimText and toSlug are copied between memory and planner.
     "ignoredClones": [
       "dup:e67f2e0e:2",

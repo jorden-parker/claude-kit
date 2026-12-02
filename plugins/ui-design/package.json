@@ -1,8 +1,0 @@
-{
-  "name": "ui-design",
-  "private": true,
-  "scripts": {
-    "test": "claude plugin test . && node --test tests/",
-    "typecheck": "tsc -p ."
-  }
-}

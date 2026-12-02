@@ -19,7 +19,7 @@ The interface and reference pages were read partly verbatim and partly as summar
 
 ## [Types]: engine type declarations
 
-- Local, authoritative for the installed version: `.claude-plugin/types/claude-code/index.d.ts` in each mod. In this repo: `plugins/ui-design/.claude-plugin/types/claude-code/index.d.ts`
+- Local, authoritative for the installed version: `.claude-plugin/types/claude-code/index.d.ts` in each mod. In this repo: `plugins/draft-pr/.claude-plugin/types/claude-code/index.d.ts`
 - GitHub copy (can be older): https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts
 
 ## [Community]: third-party sources

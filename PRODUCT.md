@@ -17,7 +17,7 @@ Secondary: developers who install a plugin from the marketplace and meet a page 
 claude-kit is a Claude Code plugin marketplace. Its local browser pages do four jobs the terminal cannot:
 
 - Review before acting: read and approve agent output (draft pull requests, mockups, plans) before anything is posted or applied.
-- Watch live runs: see what agents are doing now, such as a design studio run.
+- Watch live runs: see what agents are doing now, such as a small-plans build.
 - Track cost and checks: token cost per session, verification results and check-ins.
 - Browse saved work: find and read notes, handoffs and plans saved on disk.
 
@@ -26,10 +26,8 @@ claude-kit is a Claude Code plugin marketplace. Its local browser pages do four 
 Each page opens from a terminal command or a plugin slash command and is served on `127.0.0.1`.
 
 - Notes viewer: `notes-viewer/`, started with `claude-kit notes`.
-- Design studio monitor: `design-studio/monitor.html`, opened by a studio run.
 - Ledger, daily and verify pages: `plugins/harness/hooks/`, started with `claude-kit ledger`.
 - Draft pull request and review pages: `plugins/draft-pr/`.
-- Design, audit and gallery pages: `plugins/ui-design/`.
 
 ## Capabilities and Constraints
 

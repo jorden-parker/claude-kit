@@ -18,9 +18,10 @@ RETIRED_PLUGINS=(
 )
 
 ADDED_PLUGINS=(root-cause)
+REMOVED_PLUGINS=(ui-design)
 
 retired_plugin_names_json() {
-  printf '%s\n' "${RETIRED_PLUGINS[@]%%:*}" | jq -R . | jq -sc .
+  printf '%s\n' "${RETIRED_PLUGINS[@]%%:*}" "${REMOVED_PLUGINS[@]}" | jq -R . | jq -sc .
 }
 
 fail() {
@@ -95,13 +96,13 @@ write_profile() {
   jq --arg profile "$profile_name" --argjson retired_names "$(retired_plugin_names_json)" '
     ["harness", "memory"] as $base |
     (if $profile == "coding" then ["verify", "draft-pr", "root-cause"]
-     elif $profile == "ui" then ["verify", "draft-pr", "ui-design", "root-cause"]
+     elif $profile == "ui" then ["verify", "draft-pr", "root-cause"]
      elif $profile == "planning" then ["planner", "prompt-optimizer", "root-cause"]
      else [] end) as $extras |
     ($base + $extras) as $enabled |
     reduce $retired_names[] as $retired
       (. ; del(.enabledPlugins[($retired + "@claude-kit")])) |
-    reduce ["harness", "verify", "memory", "planner", "draft-pr", "ui-design", "prompt-optimizer", "root-cause"][] as $plugin
+    reduce ["harness", "verify", "memory", "planner", "draft-pr", "prompt-optimizer", "root-cause"][] as $plugin
       (. ; .enabledPlugins[($plugin + "@claude-kit")] = ($enabled | index($plugin) != null)) |
     .enabledPlugins["vercel@claude-plugins-official"] = ($profile == "ui") |
     .enabledPlugins["frontend-design@claude-plugins-official"] = ($profile == "ui")
@@ -182,6 +183,14 @@ replacement_plugin_for() {
   echo ""
 }
 
+is_removed_plugin() {
+  local removed_plugin
+  for removed_plugin in "${REMOVED_PLUGINS[@]}"; do
+    if [ "$removed_plugin@claude-kit" = "$1" ]; then return 0; fi
+  done
+  return 1
+}
+
 updated_items=()
 failed_replacements=()
 ensured_replacements=()
@@ -189,6 +198,14 @@ update_pattern='updated from ([^[:space:]]+) to ([^[:space:]]+)'
 inventory="$(claude plugin list --available --json)"
 while IFS=$'\t' read -r plugin_id plugin_scope project_path; do
   plugin_directory="${project_path:-$PWD}"
+  if is_removed_plugin "$plugin_id"; then
+    if (cd "$plugin_directory" && claude plugin uninstall "$plugin_id" --scope "$plugin_scope"); then
+      echo "Removed ${plugin_id%@*}: it is no longer part of claude-kit"
+    else
+      failed_steps+=("remove $plugin_id")
+    fi
+    continue
+  fi
   replacement_id="$(replacement_plugin_for "$plugin_id")"
   if [ -n "$replacement_id" ]; then
     replacement_key="${replacement_id}|${plugin_scope}|${plugin_directory}"

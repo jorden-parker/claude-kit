@@ -17,7 +17,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
@@ -539,45 +538,6 @@ func newViewerServer() http.Handler {
 	})
 }
 
-var titleAcronyms = map[string]bool{
-	"ai": true, "api": true, "ui": true, "ux": true, "cli": true, "ci": true, "pr": true, "url": true, "id": true,
-	"mcp": true, "sdk": true, "json": true, "html": true, "css": true, "llm": true, "pdf": true, "sql": true, "csv": true,
-}
-
-var titleSmallWords = map[string]bool{
-	"a": true, "an": true, "the": true, "and": true, "but": true, "or": true, "nor": true, "for": true, "so": true,
-	"yet": true, "as": true, "at": true, "by": true, "in": true, "of": true, "on": true, "to": true, "up": true,
-	"via": true, "vs": true,
-}
-
-var slashCompoundPattern = regexp.MustCompile(`^\pL+(/\pL+)+$`)
-
-func splitSlashCompound(word string) []string {
-	if slashCompoundPattern.MatchString(word) {
-		return strings.Split(word, "/")
-	}
-	return []string{word}
-}
-
-func capitalizeTitleWord(word string, canLowerSmallWord bool) string {
-	lower := strings.ToLower(word)
-	runes := []rune(word)
-	switch {
-	case titleAcronyms[lower]:
-		return strings.ToUpper(word)
-	case lower == "ios":
-		return "iOS"
-	case strings.IndexFunc(string(runes[1:]), unicode.IsUpper) >= 0:
-		return word
-	case strings.Contains(word, "-") && word == lower:
-		return word
-	case titleSmallWords[lower] && canLowerSmallWord:
-		return lower
-	}
-	runes[0] = unicode.ToUpper(runes[0])
-	return string(runes)
-}
-
 var numericPiecePattern = regexp.MustCompile(`(^|-)\d+(-|$)`)
 
 func formatGroupTitle(group string) string {
@@ -585,18 +545,4 @@ func formatGroupTitle(group string) string {
 		return group
 	}
 	return toTitleCase(strings.ReplaceAll(group, "-", " "))
-}
-
-func toTitleCase(title string) string {
-	words := strings.Fields(title)
-	for wordIndex, word := range words {
-		isEdgeWord := wordIndex == 0 || wordIndex == len(words)-1
-		parts := splitSlashCompound(word)
-		canLowerSmallWord := !isEdgeWord && len(parts) == 1
-		for partIndex, part := range parts {
-			parts[partIndex] = capitalizeTitleWord(part, canLowerSmallWord)
-		}
-		words[wordIndex] = strings.Join(parts, "/")
-	}
-	return strings.Join(words, " ")
 }

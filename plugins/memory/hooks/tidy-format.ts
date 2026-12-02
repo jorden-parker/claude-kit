@@ -1,6 +1,10 @@
+import { toNamePattern, unwrapNames, wrapNames } from "./code-names";
+import { caseTitle, type TitleTerms } from "./title-case";
+
 type Line = { text: string; isFenced: boolean; isProtected: boolean };
 type FrontMatterSplit = { fields: string[] | null; body: string[] };
 type TidyResult = { text: string; problems: string[] };
+export type TidyStyle = { terms?: TitleTerms; names?: readonly string[] };
 
 const KEY_ORDERS: Record<string, string[]> = {
   handoffs: ["title", "project", "created", "cwd", "focus"],
@@ -27,7 +31,11 @@ const HARD_BREAK = / {2,}$/;
 const FILE_NAME = /^[a-z0-9]+([.-][a-z0-9]+)*\.md$/;
 const GENERATED_INDEX = "index.md";
 const TITLE_FIELD = /^title: (.+)$/;
+const TITLE_FIELD_PARTS = /^(title: +)(.*\S)(\s*)$/;
+const TITLE_HEADING_PARTS = /^( {0,3}#\s+)(.*\S)(\s*)$/;
 const TITLE_ONCE_STORE = "handoffs";
+const HEADING_TITLE_STORE = "brainstorm";
+const MAX_TITLE_LENGTH = 100;
 const HEADED_STORES = ["handoffs", "project-notes", "small-plans"];
 
 const isBlank = (text: string) => text.trim() === "";
@@ -112,8 +120,60 @@ const dropRepeatedTitle = ({ fields, body }: FrontMatterSplit) => {
     .find(Boolean);
   const firstIndex = body.findIndex((line) => !isBlank(line));
   const firstLine = (body[firstIndex] ?? "").replace(/^#+\s*/, "").trim();
-  return title && firstLine === title ? body.slice(firstIndex + 1) : body;
+  const toComparable = (text: string) => text.replaceAll("`", "").toLowerCase();
+  return title && toComparable(firstLine) === toComparable(title)
+    ? body.slice(firstIndex + 1)
+    : body;
 };
+
+const nameTitle = (title: string, namePattern: RegExp | null) => {
+  const named = wrapNames(title, namePattern);
+  const isPushedPastTheLimit =
+    named.length > MAX_TITLE_LENGTH && title.length <= MAX_TITLE_LENGTH;
+  return isPushedPastTheLimit ? title : named;
+};
+
+const styleTitleField = (
+  fields: string[],
+  terms: TitleTerms | undefined,
+  namePattern: RegExp | null
+) =>
+  fields.map((field) =>
+    field.replace(
+      TITLE_FIELD_PARTS,
+      (_, key: string, title: string, ending: string) =>
+        key + caseTitle(nameTitle(title, namePattern), terms) + ending
+    )
+  );
+
+const styleTitleHeading = (
+  text: string,
+  terms: TitleTerms | undefined,
+  namePattern: RegExp | null
+) =>
+  text.replace(
+    TITLE_HEADING_PARTS,
+    (_, marker: string, title: string, ending: string) =>
+      marker + caseTitle(nameTitle(title, namePattern), terms) + ending
+  );
+
+const styleBody = (
+  arranged: Line[],
+  hasHeadingTitle: boolean,
+  terms: TitleTerms | undefined,
+  namePattern: RegExp | null
+) =>
+  arranged.map((line, index) => {
+    if (line.isProtected) return line;
+    const isTitleHeading =
+      hasHeadingTitle && index === 0 && TITLE_HEADING_PARTS.test(line.text);
+    return {
+      ...line,
+      text: isTitleHeading
+        ? styleTitleHeading(line.text, terms, namePattern)
+        : wrapNames(line.text, namePattern),
+    };
+  });
 
 const blankLine = (): Line => ({
   text: "",
@@ -193,18 +253,33 @@ const findNameProblems = (fileName: string) =>
     ? []
     : [`file name does not match ${FILE_NAME.source}`];
 
-export const isContentPreserved = (before: string, after: string) => {
+export const isContentPreserved = (
+  before: string,
+  after: string,
+  names: readonly string[] = []
+) => {
   const toLines = (lines: string[]) =>
     lines
-      .map((line) => line.trimEnd().replace(/^(\s*)[*+] /, "$1- "))
+      .map((line) =>
+        unwrapNames(line.trimEnd().replace(/^(\s*)[*+] /, "$1- "), names)
+      )
       .filter((line) => line !== "");
   const toParts = (text: string) => {
     const noteParts = splitFrontMatter(text.split(/\r\n|\r|\n/));
     return {
       fields: toLines(noteParts.fields ?? [])
+        .map((field) =>
+          TITLE_FIELD_PARTS.test(field) ? field.toLowerCase() : field
+        )
         .sort()
         .join("\n"),
-      body: toLines(dropRepeatedTitle(noteParts)).join("\n"),
+      body: toLines(dropRepeatedTitle(noteParts))
+        .map((line, index) =>
+          index === 0 && TITLE_HEADING_PARTS.test(line)
+            ? line.toLowerCase()
+            : line
+        )
+        .join("\n"),
     };
   };
   const beforeParts = toParts(before);
@@ -236,11 +311,23 @@ const findStructureProblems = (
   ];
 };
 
+export const findTitle = (text: string, storeName: string) => {
+  const { fields, body } = splitFrontMatter(text.split(/\r\n|\r|\n/));
+  const fieldTitle = (fields ?? [])
+    .map((field) => TITLE_FIELD_PARTS.exec(field)?.[2])
+    .find(Boolean);
+  if (fieldTitle || storeName !== HEADING_TITLE_STORE) return fieldTitle ?? "";
+  const firstLine = body.find((line) => !isBlank(line)) ?? "";
+  return TITLE_HEADING_PARTS.exec(firstLine)?.[2] ?? "";
+};
+
 export const tidyNote = (
   text: string,
   storeName: string,
-  fileName = ""
+  fileName = "",
+  { terms, names = [] }: TidyStyle = {}
 ): TidyResult => {
+  const namePattern = toNamePattern(names);
   const noteParts = splitFrontMatter(
     text
       .replace(/\r\n?/g, "\n")
@@ -249,14 +336,28 @@ export const tidyNote = (
   );
   const { fields } = noteParts;
   const hasFrontMatter = fields !== null;
-  const arranged = arrangeBody(
+  const body = arrangeBody(
     storeName === TITLE_ONCE_STORE
       ? dropRepeatedTitle(noteParts)
       : noteParts.body
   );
+  const arranged = styleBody(
+    body,
+    storeName === HEADING_TITLE_STORE,
+    terms,
+    namePattern
+  );
   const bodyText = trimTrailingSpace(arranged);
   const frontMatterText = hasFrontMatter
-    ? ["---", ...arrangeFields(fields, storeName), "---"]
+    ? [
+        "---",
+        ...styleTitleField(
+          arrangeFields(fields, storeName),
+          terms,
+          namePattern
+        ),
+        "---",
+      ]
     : [];
   const sections = [frontMatterText, bodyText].filter(
     (section) => section.length

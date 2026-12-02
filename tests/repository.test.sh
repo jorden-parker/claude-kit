@@ -84,4 +84,22 @@ tracks_no_project_pi_settings() {
 
 expect "the repository tracks no project-level pi settings, whose packages would clash with the ones claude-kit update installs for the user" \
   tracks_no_project_pi_settings
+
+list_title_terms() {
+  awk -v opening="$2" '
+    index($0, opening) { is_listing = 1; next }
+    is_listing && /^[]}]/ { exit }
+    is_listing { print }
+  ' "$repository_root/$1" | grep -o '"[^"]*"'
+}
+
+has_matching_title_terms() {
+  local plugin_terms viewer_terms
+  plugin_terms="$(list_title_terms plugins/memory/hooks/title-case.ts 'BUILT_IN_TITLE_TERMS = [')"
+  viewer_terms="$(list_title_terms notes-viewer/title_case.go 'builtInTitleTerms = []string{')"
+  [ -n "$plugin_terms" ] && [ "$plugin_terms" = "$viewer_terms" ]
+}
+
+expect "the memory plugin and the notes viewer case titles with the same built-in terms" \
+  has_matching_title_terms
 [ "$failures" -eq 0 ] || exit 1

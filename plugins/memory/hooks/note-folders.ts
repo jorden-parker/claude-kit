@@ -120,7 +120,10 @@ export async function listFilesUnder(
   return nested.flat();
 }
 
-async function listProjectFolders(engine: EngineInterface, root: string) {
+export async function listProjectFolders(
+  engine: EngineInterface,
+  root: string
+) {
   return (await engine.fs.list(root).catch(() => []))
     .filter((entry) => entry.kind === "dir")
     .map((entry) => entry.name);

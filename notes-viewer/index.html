@@ -1850,7 +1850,14 @@
 
       const readStatus = (entry) => entry.fields.status ?? "pending";
 
-      const titleAcronyms = new Set(["ai", "api", "ui", "ux", "cli", "ci", "pr", "url", "id", "mcp", "sdk", "json", "html", "css", "llm", "pdf", "sql", "csv"]);
+      const titleAcronyms = new Set([
+        "adhd", "ai", "api", "ascii", "aws", "cd", "ci", "cli", "cors", "cpu", "crud", "csrf",
+        "css", "csv", "db", "dns", "e2e", "faq", "gcp", "gpu", "gui", "html", "http", "https",
+        "id", "ide", "ip", "json", "jsonl", "jwt", "kpi", "llm", "mcp", "mlx", "mvp", "ok",
+        "os", "pdf", "pid", "png", "pr", "qa", "ram", "readme", "rpc", "sdk", "sql", "ssh",
+        "ssl", "sso", "svg", "tcp", "tdd", "tls", "toml", "ttl", "tui", "udp", "ui", "uri",
+        "url", "utc", "uuid", "ux", "vm", "wip", "xml", "xss", "yaml",
+      ]);
 
       const kebabWordPattern = /(?<![\w/.\\-])[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+(?![\w/.\\-])/g;
 

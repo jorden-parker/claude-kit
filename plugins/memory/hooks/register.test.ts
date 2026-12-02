@@ -72,6 +72,7 @@ test("prompt.autocomplete suggests subcommands for /handoff, /project-notes and 
   ]);
   expect(suggestedTexts(await autocomplete($, "/tidy-notes "))).toEqual([
     "apply",
+    "terms",
   ]);
 });
 

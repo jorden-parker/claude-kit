@@ -53,17 +53,17 @@ test("front matter loses blank lines and gets one blank line after", () => {
 
 test("handoff front matter keys are reordered, unknown keys follow", () => {
   const text =
-    "---\nfocus: f\nzzz: 1\ncwd: /x\ncreated: now\nproject: p\ntitle: t\naaa: 2\n---\n\nbody\n";
+    "---\nfocus: f\nzzz: 1\ncwd: /x\ncreated: now\nproject: p\ntitle: T\naaa: 2\n---\n\nbody\n";
   expect(tidy(text, "handoffs")).toBe(
-    "---\ntitle: t\nproject: p\ncreated: now\ncwd: /x\nfocus: f\nzzz: 1\naaa: 2\n---\n\nbody\n"
+    "---\ntitle: T\nproject: p\ncreated: now\ncwd: /x\nfocus: f\nzzz: 1\naaa: 2\n---\n\nbody\n"
   );
 });
 
 test("project-note front matter keys are reordered", () => {
   const text =
-    "---\nsource: s\ncategory: fact\ncreated: now\nproject: p\ntitle: t\n---\n\nbody\n";
+    "---\nsource: s\ncategory: fact\ncreated: now\nproject: p\ntitle: T\n---\n\nbody\n";
   expect(tidy(text, "project-notes")).toBe(
-    "---\ntitle: t\nproject: p\ncreated: now\ncategory: fact\nsource: s\n---\n\nbody\n"
+    "---\ntitle: T\nproject: p\ncreated: now\ncategory: fact\nsource: s\n---\n\nbody\n"
   );
 });
 
@@ -74,13 +74,13 @@ test("other stores keep their key order", () => {
 
 test("a multi-line front matter value stops reordering", () => {
   const text =
-    "---\ntitle: t\nproject: p\nfocus: a\n  continued\ncwd: /x\n---\n\nbody\n";
+    "---\ntitle: T\nproject: p\nfocus: a\n  continued\ncwd: /x\n---\n\nbody\n";
   expect(tidy(text, "handoffs")).toBe(text);
 });
 
 test("tidying twice gives the same text as once", () => {
   const messy =
-    "\n---\nfocus: f\n\ntitle: t\n---\nintro  \n* a\n+ b\n## H\ntext\n\n\n```\nx  \n\n\n```\n# T\n* * *\n\n";
+    "\n---\nfocus: f\n\ntitle: T\n---\nintro  \n* a\n+ b\n## H\ntext\n\n\n```\nx  \n\n\n```\n# T\n* * *\n\n";
   const once = tidy(messy, "handoffs");
   expect(tidy(once, "handoffs")).toBe(once);
 });
@@ -94,7 +94,7 @@ test("handoffs and project-notes report missing front matter and an H1", () => {
       "missing front matter",
       "H1 in the body, the title belongs in front matter",
     ]);
-    expect(problemsOf("---\ntitle: t\n---\n\nbody\n", store)).toEqual([]);
+    expect(problemsOf("---\ntitle: T\n---\n\nbody\n", store)).toEqual([]);
   }
 });
 
@@ -144,7 +144,7 @@ test("a tab outside fenced code is reported", () => {
 });
 
 test("an unclosed fence is left as it is and stays stable", () => {
-  const unclosed = "# a\n\n```\ncode\n";
+  const unclosed = "# A\n\n```\ncode\n";
   expect(tidy(unclosed)).toBe(unclosed);
   expect(tidy(tidy(unclosed))).toBe(tidy(unclosed));
 });
@@ -170,9 +170,9 @@ test("a thematic break at the top is not front matter", () => {
 });
 
 test("front matter with a block scalar keeps its blank line and order", () => {
-  const text = "---\nfocus: f\nnote: |\n  a\n\n  b\ntitle: t\n---\nbody\n";
+  const text = "---\nfocus: f\nnote: |\n  a\n\n  b\ntitle: T\n---\nbody\n";
   expect(tidy(text, "handoffs")).toBe(
-    "---\nfocus: f\nnote: |\n  a\n\n  b\ntitle: t\n---\n\nbody\n"
+    "---\nfocus: f\nnote: |\n  a\n\n  b\ntitle: T\n---\n\nbody\n"
   );
 });
 
@@ -200,14 +200,14 @@ test("the content guard allows front matter keys to move but not body lines", ()
 });
 
 const REPEATED_TITLE_NOTE =
-  "---\ntitle: Fix the refresh\n---\n\nFix the refresh\n\nbody\n";
-const SINGLE_TITLE_NOTE = "---\ntitle: Fix the refresh\n---\n\nbody\n";
+  "---\ntitle: Fix the Refresh\n---\n\nFix the refresh\n\nbody\n";
+const SINGLE_TITLE_NOTE = "---\ntitle: Fix the Refresh\n---\n\nbody\n";
 
 test("a handoff's first body line that repeats the front matter title is removed", () => {
   expect(tidy(REPEATED_TITLE_NOTE, "handoffs")).toBe(SINGLE_TITLE_NOTE);
   expect(
     tidy(
-      "---\ntitle: Fix the refresh\n---\n\n# Fix the refresh\n\nbody\n",
+      "---\ntitle: Fix the Refresh\n---\n\n# Fix the refresh\n\nbody\n",
       "handoffs"
     )
   ).toBe(SINGLE_TITLE_NOTE);
@@ -217,7 +217,7 @@ test("a handoff's first body line that repeats the front matter title is removed
 test("a repeated title stays outside handoffs, and so does a first line that only starts like the title", () => {
   expect(tidy(REPEATED_TITLE_NOTE, "project-notes")).toBe(REPEATED_TITLE_NOTE);
   const truncatedTitleNote =
-    "---\ntitle: Fix the refresh…\n---\n\nFix the refresh loop in auth\n";
+    "---\ntitle: Fix the Refresh…\n---\n\nFix the refresh loop in auth\n";
   expect(tidy(truncatedTitleNote, "handoffs")).toBe(truncatedTitleNote);
 });
 
@@ -226,11 +226,144 @@ test("the content guard accepts a dropped repeated title and still rejects other
   expect(
     isContentPreserved(
       REPEATED_TITLE_NOTE,
-      "---\ntitle: Fix the refresh\n---\n\nother\n"
+      "---\ntitle: Fix the Refresh\n---\n\nother\n"
     )
   ).toBe(false);
 });
 
 test("the content guard accepts a lone CR against its LF output", () => {
   expect(isContentPreserved("a\rb\r", "a\nb\n")).toBe(true);
+});
+
+test("a front matter title is put in title case with known terms", () => {
+  expect(
+    tidy(
+      "---\ntitle: fix the github api for the tui\n---\n\nbody\n",
+      "handoffs"
+    )
+  ).toBe("---\ntitle: Fix the GitHub API for the TUI\n---\n\nbody\n");
+  expect(
+    tidy(
+      "---\ntitle: add `cl logs` to package.json\n---\n\nbody\n",
+      "small-plans"
+    )
+  ).toBe("---\ntitle: Add `cl logs` to package.json\n---\n\nbody\n");
+});
+
+test("a brainstorm's first heading is put in title case, later headings are not", () => {
+  expect(tidy("# plan: run the ci suites\n\n## the steps\n\ntext\n")).toBe(
+    "# Plan: Run the CI Suites\n\n## the steps\n\ntext\n"
+  );
+  expect(tidy("intro\n\n# a later heading\n")).toBe(
+    "intro\n\n# a later heading\n"
+  );
+  expect(tidy("# a heading\n", "project-notes")).toBe("# a heading\n");
+});
+
+test("a title is cased with the terms it is given", () => {
+  const terms = new Map([["cl", "cl"]]);
+  expect(
+    tidyNote("---\ntitle: add cl stats\n---\n\nbody\n", "handoffs", "", {
+      terms,
+    }).text
+  ).toBe("---\ntitle: Add cl Stats\n---\n\nbody\n");
+});
+
+test("a handoff's repeated title is removed when only its case differs", () => {
+  expect(
+    tidy(
+      "---\ntitle: fix the refresh\n---\n\nFix the Refresh\n\nbody\n",
+      "handoffs"
+    )
+  ).toBe("---\ntitle: Fix the Refresh\n---\n\nbody\n");
+});
+
+test("the content guard accepts a recased title and rejects a reworded one", () => {
+  expect(
+    isContentPreserved(
+      "---\ntitle: fix the api\n---\n\nbody\n",
+      "---\ntitle: Fix the API\n---\n\nbody\n"
+    )
+  ).toBe(true);
+  expect(
+    isContentPreserved("# plan: ci\n\ntext\n", "# Plan: CI\n\ntext\n")
+  ).toBe(true);
+  expect(
+    isContentPreserved(
+      "---\ntitle: fix the api\n---\n\nbody\n",
+      "---\ntitle: Fix an API\n---\n\nbody\n"
+    )
+  ).toBe(false);
+  expect(isContentPreserved("# plan\n\ntext\n", "# Plan\n\nText\n")).toBe(
+    false
+  );
+  expect(isContentPreserved("intro\n\n# plan\n", "intro\n\n# Plan\n")).toBe(
+    false
+  );
+});
+
+const NAMES = ["claude-kit-private", "claude-kit"];
+const tidyNamed = (text: string, store = "handoffs") =>
+  tidyNote(text, store, "", { names: NAMES }).text;
+
+test("known names get backticks in the title and the body, not in other fields or code", () => {
+  expect(
+    tidyNamed(
+      "---\ntitle: fix the claude-kit doctor\nproject: claude-kit\ncwd: /src/claude-kit\n---\n\nIn claude-kit, run:\n\n```\ncd claude-kit\n```\n\n    claude-kit indented\n\n## The claude-kit-private move\n"
+    )
+  ).toBe(
+    "---\ntitle: Fix the `claude-kit` Doctor\nproject: claude-kit\ncwd: /src/claude-kit\n---\n\nIn `claude-kit`, run:\n\n```\ncd claude-kit\n```\n\n    claude-kit indented\n\n## The `claude-kit-private` move\n"
+  );
+});
+
+test("a brainstorm's first heading gets backticks before it is cased", () => {
+  expect(
+    tidyNamed("# plan: point ci at claude-kit\n\ntext\n", "brainstorm")
+  ).toBe("# Plan: Point CI at `claude-kit`\n\ntext\n");
+});
+
+test("a title that backticks would push past 100 characters keeps its words bare", () => {
+  const longTitle = `${"word ".repeat(18)}claude-kit`;
+  expect(longTitle.length).toBe(100);
+  expect(tidyNamed(`---\ntitle: ${longTitle}\n---\n\nbody\n`)).toContain(
+    "claude-kit\n---"
+  );
+});
+
+test("tidying a named note twice changes nothing more", () => {
+  const once = tidyNamed(
+    "---\ntitle: the claude-kit plan\n---\n\nclaude-kit\n"
+  );
+  expect(tidyNamed(once)).toBe(once);
+});
+
+test("a handoff's repeated title is removed when only backticks differ", () => {
+  expect(
+    tidyNamed("---\ntitle: Fix claude-kit\n---\n\nFix `claude-kit`\n\nbody\n")
+  ).toBe("---\ntitle: Fix `claude-kit`\n---\n\nbody\n");
+});
+
+test("the content guard accepts backticks around known names only", () => {
+  const before =
+    "---\ntitle: fix claude-kit\n---\n\nIn claude-kit and other-name.\n";
+  expect(
+    isContentPreserved(
+      before,
+      "---\ntitle: Fix `claude-kit`\n---\n\nIn `claude-kit` and other-name.\n",
+      NAMES
+    )
+  ).toBe(true);
+  expect(
+    isContentPreserved(
+      before,
+      "---\ntitle: Fix `claude-kit`\n---\n\nIn `claude-kit` and `other-name`.\n",
+      NAMES
+    )
+  ).toBe(false);
+  expect(
+    isContentPreserved(
+      before,
+      "---\ntitle: Fix `claude-kit`\n---\n\nIn `claude-kit` and other-name.\n"
+    )
+  ).toBe(false);
 });

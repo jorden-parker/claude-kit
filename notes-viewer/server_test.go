@@ -46,7 +46,7 @@ func writeNoteFile(t *testing.T, relativePath string, text string) {
 func seedNotes(t *testing.T) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
-	for _, rootVariable := range []string{"HANDOFFS_DIR", "PROJECT_NOTES_DIR", "SMALL_PLANS_DIR", "BRAINSTORM_DIR"} {
+	for _, rootVariable := range []string{"HANDOFFS_DIR", "PROJECT_NOTES_DIR", "SMALL_PLANS_DIR", "BRAINSTORM_DIR", "TITLE_TERMS_FILE"} {
 		t.Setenv(rootVariable, "")
 	}
 	writeNoteFile(t, "handoffs/claude-kit/001-add-the-viewer.md", "---\ntitle: Add the viewer\ncreated: 2026-11-17T09:00:00.000Z\nfocus: the sidebar\n---\n\nOlder handoff.\n")
@@ -612,7 +612,7 @@ func TestPostRefusesExistingPlansMissingSetsAndOtherSections(t *testing.T) {
 	}
 }
 
-func TestPageKnowsEveryTitleAcronym(t *testing.T) {
+func TestPageKnowsEveryUppercaseTitleTerm(t *testing.T) {
 	seedNotes(t)
 
 	page := requestPage("localhost:4000", "/").Body.String()
@@ -621,20 +621,37 @@ func TestPageKnowsEveryTitleAcronym(t *testing.T) {
 	if match == nil {
 		t.Fatal("the page has no titleAcronyms set")
 	}
-	for acronym := range titleAcronyms {
-		if !strings.Contains(match[1], `"`+acronym+`"`) {
-			t.Errorf("the page's titleAcronyms set is missing %q", acronym)
+	uppercaseTermPattern := regexp.MustCompile(`^[A-Z0-9]+$`)
+	for _, term := range builtInTitleTerms {
+		if uppercaseTermPattern.MatchString(term) && !strings.Contains(match[1], `"`+strings.ToLower(term)+`"`) {
+			t.Errorf("the page's titleAcronyms set is missing %q", strings.ToLower(term))
 		}
 	}
 }
 
 func TestToTitleCase(t *testing.T) {
+	t.Setenv("TITLE_TERMS_FILE", filepath.Join(t.TempDir(), "no-terms.txt"))
 	cases := []struct{ title, want string }{
 		{"Ai meal suggestion disclosure", "AI Meal Suggestion Disclosure"},
 		{"add the viewer", "Add the Viewer"},
 		{"GitHub sync for the api", "GitHub Sync for the API"},
+		{"github sync for the tui", "GitHub Sync for the TUI"},
 		{"the end of the", "The End of The"},
+		{"Move Notes Into The Store", "Move Notes Into the Store"},
 		{"ios  app", "iOS App"},
+		{"ios and macos builds", "iOS and macOS Builds"},
+		{"update the readme and claude.md", "Update the README and CLAUDE.md"},
+		{"npm install fails in ci", "npm Install Fails in CI"},
+		{"local setup: flint, opencode plugin", "Local Setup: Flint, OpenCode Plugin"},
+		{"github's api (json) limits", "GitHub's API (JSON) Limits"},
+		{"plan: a new start", "Plan: A New Start"},
+		{"step 03: add a failing test", "Step 03: Add a Failing Test"},
+		{"add `cl logs` to the readme", "Add `cl logs` to the README"},
+		{"point the workflow at notes-viewer/go.mod", "Point the Workflow at notes-viewer/go.mod"},
+		{"add failing tests for pruneSavedOutputs", "Add Failing Tests for pruneSavedOutputs"},
+		{"the /handoff command and --list flag", "The /handoff Command and --list Flag"},
+		{"bump guards to 0.8.0 in package.json", "Bump Guards to 0.8.0 in package.json"},
+		{"read OLLAMA_HOST and total_tokens", "Read OLLAMA_HOST and total_tokens"},
 		{"claude-kit notes viewer", "claude-kit Notes Viewer"},
 		{"move notes into claude-kit-private", "Move Notes Into claude-kit-private"},
 		{"thumbs up/down", "Thumbs Up/Down"},
@@ -642,11 +659,46 @@ func TestToTitleCase(t *testing.T) {
 		{"api/cli parity", "API/CLI Parity"},
 		{"the /handoff command", "The /handoff Command"},
 		{"sign-in/sign-up flow", "sign-in/sign-up Flow"},
+		{"", ""},
 	}
 	for _, testCase := range cases {
 		if got := toTitleCase(testCase.title); got != testCase.want {
 			t.Errorf("toTitleCase(%q) = %q, want %q", testCase.title, got, testCase.want)
 		}
+	}
+}
+
+func TestToTitleCaseFollowsTheTermsFile(t *testing.T) {
+	termsFile := filepath.Join(t.TempDir(), "title-terms.txt")
+	t.Setenv("TITLE_TERMS_FILE", termsFile)
+	if got := toTitleCase("add cl stats to github"); got != "Add Cl Stats to GitHub" {
+		t.Errorf("without a terms file the title was %q", got)
+	}
+
+	if err := os.WriteFile(termsFile, []byte("# my commands\ncl\n\n  Flint  \ntwo words\r\nGithub\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := toTitleCase("add cl stats to github"); got != "Add cl Stats to Github" {
+		t.Errorf("with a terms file the title was %q", got)
+	}
+	if got := toTitleCase("the api of flint"); got != "The API of Flint" {
+		t.Errorf("a built-in term was lost: %q", got)
+	}
+}
+
+func TestTheTermsFileDefaultsToTheHomeFolder(t *testing.T) {
+	homeFolder := t.TempDir()
+	t.Setenv("HOME", homeFolder)
+	t.Setenv("TITLE_TERMS_FILE", "")
+	termsFile := filepath.Join(homeFolder, ".config", "claude-kit", "title-terms.txt")
+	if err := os.MkdirAll(filepath.Dir(termsFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(termsFile, []byte("cl\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := toTitleCase("add cl stats"); got != "Add cl Stats" {
+		t.Errorf("the title was %q", got)
 	}
 }
 
@@ -683,6 +735,7 @@ func TestAHandoffTopicFolderThatIsNotARepositoryIsListedAndItsNoteIsServed(t *te
 }
 
 func TestFormatGroupTitle(t *testing.T) {
+	t.Setenv("TITLE_TERMS_FILE", filepath.Join(t.TempDir(), "no-terms.txt"))
 	for _, testCase := range []struct{ group, want string }{
 		{"api-cleanup", "API Cleanup"},
 		{"finding", "Finding"},

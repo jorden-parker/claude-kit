@@ -15,7 +15,7 @@ install any of them on its own. Sync scripts install the same plugins into
 | [planner](plugins/planner/)                   | `/small-plans`: splits work into small self-contained plans built by Haiku workers and reviewed by Sonnet. |
 | [prompt-optimizer](plugins/prompt-optimizer/) | `/optimize` rewrites a draft prompt with repo context and fills it into the composer. |
 | [draft-pr](plugins/draft-pr/)                 | `/draft-pr`, `/draft-pr-review`: drafts in the browser, posted only when you click.   |
-| [root-cause](plugins/root-cause/)             | `/root-cause`, with `fix` and `plan` routes: finds and proves the root cause of an error from a screenshot, a pasted message or a failing command, running every check itself, then fixes a small cause in the session or saves a larger fix as a small plan. |
+| [root-cause](plugins/root-cause/)             | `/root-cause`, with `fix` and `plan` routes: finds and proves the root cause of an error from a screenshot, a pasted message or a failing command with Matt Pocock's `diagnosing-bugs` method, running every check itself, then fixes a small cause in the session or saves a larger fix as a small plan. |
 | [ui-design](plugins/ui-design/)               | `/ui-design`, with `new`, `redesign`, `audit`, `apply`, `fix` and `gallery` modes: mockups in the project's own theme, opened in the browser, a consistency audit, fixes for its findings, and a gallery of every saved design and audit. |
 
 ## Saved notes

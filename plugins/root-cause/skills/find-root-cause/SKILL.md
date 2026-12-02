@@ -9,6 +9,12 @@ argument-hint: "[fix | plan] <the error, or attach a screenshot of it>"
 
 You diagnose the error in full, then fix it or plan the fix, and only then answer. The error is in the request, in an attached screenshot, in pasted text, or in the conversation that led here.
 
+## The method
+
+The diagnosis follows Matt Pocock's `diagnosing-bugs` method, in `diagnosing-bugs.md` in this skill folder. The agent works its Phases 1 to 4: a feedback loop that goes red on this bug, a minimal repro, ranked hypotheses, and instrumentation. You work Phases 5 and 6: the regression test, the fix and the cleanup. Read the file yourself before you investigate or fix anything yourself.
+
+Where the method says to show the user something and wait, or to ask the user, the section below comes first.
+
 ## Finish before you answer
 
 The user reads one reply, and it holds a finished diagnosis.
@@ -41,11 +47,11 @@ Start without asking when there is a message to search for or a failure to repro
 
 ## 2. Investigate
 
-Start the `root-cause:investigator` agent with `run_in_background` set to false. Its prompt holds what you wrote in step 1, the working directory, and the paths the error names. Wait for its answer, and run no command while it works.
+Start the `root-cause:investigator` agent with `run_in_background` set to false. Its prompt holds what you wrote in step 1, the working directory, the paths the error names, and the absolute path of `diagnosing-bugs.md` as its method file. Wait for its answer, and run no command while it works.
 
-Its answer starts with `CAUSE` or `UNKNOWN`, then `Chain:`, `Evidence:`, `Ruled out:`, `Fix:`, `Check:` and `Blocked:` lines.
+Its answer starts with `CAUSE` or `UNKNOWN`, then `Loop:`, `Minimal repro:`, `Chain:`, `Hypotheses:`, `Fix:`, `Cleanup:` and `Blocked:` lines.
 
-When that agent cannot start, because the host has no subagents or the call is denied, do its work yourself: reproduce the error, find where the message comes from, follow the fault back to the first line that is wrong, and prove it with an experiment.
+When that agent cannot start, because the host has no subagents or the call is denied, work Phases 1 to 4 of the method yourself.
 
 ## 3. Close every gap
 
@@ -54,7 +60,9 @@ Read the lines the `Chain:` cites, and confirm that the code does what the answe
 The diagnosis has a gap when any of these is true:
 
 - The answer is `UNKNOWN`, or the cited code does not match it.
-- The `Evidence:` holds no command that was run, or the error was not reproduced though it can be on this machine.
+- The `Loop:` names no command that was run and went red on this bug, though one can be built on this machine.
+- Fewer than three hypotheses were ranked, or one was left untested.
+- A tagged debug log is still in the project: `git grep -n 'DEBUG-'` finds it.
 - A sentence guesses, or leaves a check for someone else to run.
 - A `Blocked:` line names something this machine can do, or a command that was refused approval. Run that command yourself, where the user can approve it.
 
@@ -68,16 +76,20 @@ Fix now when all of these are true:
 
 - The cause is proven.
 - The fix is one change in at most 3 files.
-- A check fails now and passes after the fix: the `Check:` command, a project test, or a test the fix adds first.
+- A check fails now and passes after the fix: the `Loop:` command, a project test, or a regression test the fix adds first.
 - No choice is left that only the user can make.
 
 Otherwise plan. A `fix` or `plan` first word overrides this choice. Never fix or plan a cause that is not proven.
 
 ## 5. Fix
 
-1. Make the change yourself when it is a few lines in one file: add the failing test first when the project has tests, then the fix. For anything larger, start the `harness:worker` agent with the goal, the files, the exact change as `path:line` and what it becomes, the callers the fix affects, the test to add first, and the check to run. When that agent cannot start, make the change yourself.
-2. Run the trigger from step 1 and the check yourself, and confirm the error is gone. When the error is still there, the cause was wrong: go back to step 2 with what you learned.
-3. For a change larger than a few lines, start the `harness:reviewer` agent once with the diff and the cause, and fix what it finds yourself. Skip the review when that agent cannot start.
+This is Phase 5 and Phase 6 of the method.
+
+1. Write the regression test first, at the seam the agent named: turn the minimal repro into a test and watch it fail. When no correct seam exists, write no test and say so in the reply.
+2. Make the change yourself when it is a few lines in one file. For anything larger, start the `harness:worker` agent with the goal, the files, the exact change as `path:line` and what it becomes, the callers the fix affects, the regression test and the `Loop:` command. When that agent cannot start, make the change yourself.
+3. Watch the regression test pass, then run the `Loop:` command and the trigger from step 1 on the original scenario, and confirm the error is gone. When it is still there, the cause was wrong: go back to step 2 with what you learned.
+4. Clean up: `git grep -n 'DEBUG-'` finds no debug log, and every throwaway harness is deleted.
+5. For a change larger than a few lines, start the `harness:reviewer` agent once with the diff and the cause, and fix what it finds yourself. Skip the review when that agent cannot start.
 
 Never commit or push.
 
@@ -86,9 +98,9 @@ Never commit or push.
 Load `mcp__planner__write_small_plan` first: its description states the shape of a plan body, and the tool refuses a body that breaks it. Save one plan for each change, with kind `fix`. A fix that needs more than 6 steps becomes several plans, numbered so that each depends on earlier ones only.
 
 - `## Goal`: the error no longer happens when the trigger runs.
-- `## Context`: the message, the chain from trigger to message with each `path:line`, and the evidence. The implementer sees this plan only, never this conversation or the screenshot.
-- `## Steps`: one edit per step, each with its file and place.
-- `## Check`: the command that reproduces the error, in backticks, and the output to expect once it is fixed.
+- `## Context`: the message, the minimal repro, the chain from trigger to message with each `path:line`, and the hypothesis that proved correct. The implementer sees this plan only, never this conversation or the screenshot.
+- `## Steps`: the regression test first, where a correct seam exists, then one edit per step, each with its file and place.
+- `## Check`: the `Loop:` command, in backticks, and the output to expect once it is fixed.
 - `## Review`: the facts a reviewer confirms by reading the diff.
 
 Name the set after the fault in 2 to 5 lowercase words joined by hyphens, such as `null-user-on-logout`. File it under the working directory's repository when that is the only project that fits; otherwise follow the tool's rules for `project`.
@@ -101,9 +113,9 @@ No preamble. The reply is complete: the user does nothing further to know what b
 
 1. `Cause:` what is wrong and why, with the `path:line`.
 2. `How it fails:` the chain from the trigger to the message, one line per step.
-3. `Evidence:` the commands that were run and what each showed.
-4. `Ruled out:` the other explanations that were tested. Leave this line out when there were none.
-5. `Done:` the files changed, the check's result line and that nothing is committed, or each saved plan's order and title followed by `/small-plans build`.
+3. `Evidence:` the command that reproduces the error and the other commands that were run, with what each showed.
+4. `Ruled out:` the other hypotheses that were tested, and what ruled each out.
+5. `Done:` the files changed, the regression test added or why none fits, the check's result line and that nothing is committed, or each saved plan's order and title followed by `/small-plans build`.
 6. `Needs you:` only a credential, a remote system or a choice that this machine cannot settle. Leave this line out when there is none.
 
 End there. Add no next step that asks the user to run a command.

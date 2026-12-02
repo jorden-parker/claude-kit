@@ -84,6 +84,9 @@ test("/root-cause submits the skill's instructions with the request, image token
   );
   expect(submittedPrompts[0]).not.toContain("user-invocable");
   expect(submittedPrompts[0]).toContain("do not call the Skill tool");
+  expect(submittedPrompts[0]).toContain(
+    "/skills/find-root-cause). SKILL.md is included"
+  );
   expect(readPaths[0]).toContain("/skills/find-root-cause/SKILL.md");
 });
 

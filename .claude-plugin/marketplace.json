@@ -27,7 +27,7 @@
     {
       "name": "root-cause",
       "source": "./plugins/root-cause",
-      "description": "/root-cause finds and proves the root cause of an error from a screenshot, a pasted message or a failing command, running every check itself, then fixes a small cause in the session or saves a larger fix as a small plan"
+      "description": "/root-cause finds and proves the root cause of an error from a screenshot, a pasted message or a failing command with Matt Pocock's diagnosing-bugs method, running every check itself, then fixes a small cause in the session or saves a larger fix as a small plan"
     },
     {
       "name": "prompt-optimizer",

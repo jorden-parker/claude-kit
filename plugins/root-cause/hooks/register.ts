@@ -2,7 +2,8 @@ import type { EngineInterface, Register } from "claude-code";
 
 const COMMAND_NAME = "root-cause";
 const SKILL_NAME = "root-cause:find-root-cause";
-const SKILL_FILE = "skills/find-root-cause/SKILL.md";
+const SKILL_FOLDER = "skills/find-root-cause";
+const SKILL_FILE = "SKILL.md";
 const COMMAND_PREFIX = "/root-cause ";
 const ARGUMENT_HINT = "[fix | plan] <the error, or attach a screenshot of it>";
 const SUBCOMMAND_SUGGESTIONS = [
@@ -18,8 +19,8 @@ const SUBCOMMAND_SUGGESTIONS = [
 const FRONTMATTER_BLOCK = /^---\r?\n[\s\S]*?\r?\n---\r?\n*/;
 const STARTING_MESSAGE = "Finding the root cause…";
 
-const readSkillInstructions = (engine: EngineInterface) =>
-  engine.fs.read(`${engine.plugin.root}/${SKILL_FILE}`).then(
+const readSkillInstructions = (skillFolder: string, engine: EngineInterface) =>
+  engine.fs.read(`${skillFolder}/${SKILL_FILE}`).then(
     (skillText) => String(skillText).replace(FRONTMATTER_BLOCK, "").trim(),
     () => undefined
   );
@@ -31,11 +32,12 @@ const buildRootCausePrompt = async (
   const requestLine = commandArguments
     ? `Request: ${commandArguments}`
     : "Request: (no arguments)";
-  const instructions = await readSkillInstructions(engine);
+  const skillFolder = `${engine.plugin.root}/${SKILL_FOLDER}`;
+  const instructions = await readSkillInstructions(skillFolder, engine);
   if (instructions === undefined) {
     return `Run the ${SKILL_NAME} skill with the Skill tool, passing the request as its arguments.\n\n${requestLine}`;
   }
-  return `Follow these ${SKILL_NAME} instructions. They are included below in full, so do not call the Skill tool or read the skill file.\n\n${requestLine}\n\n${instructions}`;
+  return `Follow these ${SKILL_NAME} instructions (skill folder: ${skillFolder}). ${SKILL_FILE} is included below in full, so do not call the Skill tool or read it again.\n\n${requestLine}\n\n${instructions}`;
 };
 
 export const register: Register = (on) => {

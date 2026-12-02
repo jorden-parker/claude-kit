@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage="Usage: claude-kit <command>
-  update                              pull this checkout, update every installed claude-kit plugin, sync the other tools
+  update                              pull this checkout, update every installed claude-kit plugin, install new ones once, sync the other tools
   profile coding|ui|planning|notes    turn plugins on or off for the project in the current folder (aliases: code, web)
   doctor                              compare each plugin's checkout version with the installed one
   notes [section]                     open the saved notes in the browser
@@ -15,6 +15,8 @@ RETIRED_PLUGINS=(
   handoff:memory project-notes:memory tidy-notes:memory
   brainstorm:planner small-plans:planner
 )
+
+ADDED_PLUGINS=(diagnose)
 
 retired_plugin_names_json() {
   printf '%s\n' "${RETIRED_PLUGINS[@]%%:*}" | jq -R . | jq -sc .
@@ -91,14 +93,14 @@ write_profile() {
   [ -f "$settings_path" ] || echo '{}' > "$settings_path"
   jq --arg profile "$profile_name" --argjson retired_names "$(retired_plugin_names_json)" '
     ["harness", "memory"] as $base |
-    (if $profile == "coding" then ["verify", "draft-pr"]
-     elif $profile == "ui" then ["verify", "draft-pr", "ui-design"]
-     elif $profile == "planning" then ["planner", "prompt-optimizer"]
+    (if $profile == "coding" then ["verify", "draft-pr", "diagnose"]
+     elif $profile == "ui" then ["verify", "draft-pr", "ui-design", "diagnose"]
+     elif $profile == "planning" then ["planner", "prompt-optimizer", "diagnose"]
      else [] end) as $extras |
     ($base + $extras) as $enabled |
     reduce $retired_names[] as $retired
       (. ; del(.enabledPlugins[($retired + "@claude-kit")])) |
-    reduce ["harness", "verify", "memory", "planner", "draft-pr", "ui-design", "prompt-optimizer"][] as $plugin
+    reduce ["harness", "verify", "memory", "planner", "draft-pr", "ui-design", "prompt-optimizer", "diagnose"][] as $plugin
       (. ; .enabledPlugins[($plugin + "@claude-kit")] = ($enabled | index($plugin) != null)) |
     .enabledPlugins["vercel@claude-plugins-official"] = ($profile == "ui") |
     .enabledPlugins["frontend-design@claude-plugins-official"] = ($profile == "ui")
@@ -221,6 +223,26 @@ while IFS=$'\t' read -r plugin_id plugin_scope project_path; do
     failed_replacements+=("${plugin_id}|${plugin_scope}|${plugin_directory}")
   fi
 done < <(jq -r --argjson retired_names "$(retired_plugin_names_json)" '.installed | sort_by(.id | IN($retired_names[] + "@claude-kit"))[] | select(.id | endswith("@claude-kit")) | [.id, .scope, (.projectPath // "")] | @tsv' <<<"$inventory")
+
+state_directory="${CLAUDE_KIT_STATE_DIR:-$HOME/.local/share/claude-kit}"
+added_plugins_file="$state_directory/added-plugins"
+is_installed() {
+  jq -e --arg id "$1" '.installed[] | select(.id == $id)' <<<"$inventory" >/dev/null
+}
+for added_plugin in "${ADDED_PLUGINS[@]}"; do
+  if grep -qxF -- "$added_plugin" "$added_plugins_file" 2>/dev/null; then continue; fi
+  if ! is_installed "harness@claude-kit"; then continue; fi
+  if ! is_installed "$added_plugin@claude-kit"; then
+    if ! claude plugin install "$added_plugin@claude-kit" --scope user; then
+      failed_steps+=("install $added_plugin in user scope")
+      continue
+    fi
+    updated_items+=("installed $added_plugin")
+    echo "Installed $added_plugin, new in claude-kit. It is added once: uninstall it and it stays removed"
+  fi
+  mkdir -p "$state_directory" && echo "$added_plugin" >> "$added_plugins_file" \
+    || failed_steps+=("record that $added_plugin was added")
+done
 
 move_store_folder small-plans "small plans" SMALL_PLANS_DIR || failed_steps+=("move small plans")
 move_store_folder handoffs "handoffs" HANDOFFS_DIR || failed_steps+=("move handoffs")

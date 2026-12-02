@@ -1,0 +1,5 @@
+{
+  "name": "diagnose",
+  "version": "0.1.0",
+  "description": "/diagnose finds the root cause of an error from a screenshot, a pasted message or a failing command with a read-only Sonnet agent, then fixes a small cause in the session or saves a larger fix as a small plan"
+}

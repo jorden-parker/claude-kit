@@ -1,0 +1,8 @@
+{
+  "name": "diagnose",
+  "private": true,
+  "scripts": {
+    "test": "claude plugin test .",
+    "typecheck": "tsc -p ."
+  }
+}

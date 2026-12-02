@@ -15,6 +15,7 @@ install any of them on its own. Sync scripts install the same plugins into
 | [planner](plugins/planner/)                   | `/small-plans`: splits work into small self-contained plans built by Haiku workers and reviewed by Sonnet. |
 | [prompt-optimizer](plugins/prompt-optimizer/) | `/optimize` rewrites a draft prompt with repo context and fills it into the composer. |
 | [draft-pr](plugins/draft-pr/)                 | `/draft-pr`, `/draft-pr-review`: drafts in the browser, posted only when you click.   |
+| [diagnose](plugins/diagnose/)                 | `/diagnose`, with `fix` and `plan` routes: finds the root cause of an error from a screenshot, a pasted message or a failing command with a read-only Sonnet agent, then fixes a small cause in the session or saves a larger fix as a small plan. |
 | [ui-design](plugins/ui-design/)               | `/ui-design`, with `new`, `redesign`, `audit`, `apply`, `fix` and `gallery` modes: mockups in the project's own theme, opened in the browser, a consistency audit, fixes for its findings, and a gallery of every saved design and audit. |
 
 ## Saved notes
@@ -96,7 +97,7 @@ claude-kit ledger [verify|analyze|...]         # the token ledger from the harne
 
 On a machine with only the marketplace, run or link `~/.claude/plugins/marketplaces/claude-kit/claude-kit` instead.
 
-`claude-kit update` sets up a machine and brings every installed claude-kit plugin up to date in one run. A plugin retired into another one (guards, tdd, handoff, brainstorm and the rest) is replaced by the plugin that took it over, in the same scope. A plugin that is not installed yet is installed with `claude plugin install <plugin>@claude-kit --scope user`. Each plugin update is recorded as a fix, so `claude-kit ledger verify` can compare sessions before and after it. The first run, by its path, links it onto the PATH; after that `claude-kit update` works from any terminal:
+`claude-kit update` sets up a machine and brings every installed claude-kit plugin up to date in one run. A plugin retired into another one (guards, tdd, handoff, brainstorm and the rest) is replaced by the plugin that took it over, in the same scope. A plugin that is not installed yet is installed with `claude plugin install <plugin>@claude-kit --scope user`. The one exception is a plugin added to claude-kit after your install, which today is `diagnose`: the update installs it for your user, once. Each plugin update is recorded as a fix, so `claude-kit ledger verify` can compare sessions before and after it. The first run, by its path, links it onto the PATH; after that `claude-kit update` works from any terminal:
 
 ```
 ~/src/claude-kit/claude-kit update
@@ -106,8 +107,9 @@ On a machine with only the marketplace, run or link `~/.claude/plugins/marketpla
 2. Adds the claude-kit marketplace from this checkout if Claude Code does not have it yet
 3. Updates the claude-kit marketplace
 4. Updates every installed claude-kit plugin in its own scope
-5. Runs `./sync-qwen`, `./sync-pi`, `./sync-opencode`, `./sync-crush` and `./sync-codex`, each only when its tool (`qwen`, `pi`, `opencode`, `crush`, `codex`) is on the PATH. Each installs every plugin for your user. The tools it did not find are named in one line, so a missing sync shows. A checkout that still has a `.pi/settings.json` from the old project-level setup is reported as a failure, with the folder to delete
-6. Links `claude-kit` into `~/.local/bin` (`CLAUDE_KIT_LINK_DIR` picks another folder); a real file already at that path is left alone. It removes the `claude-kit-update`, `claude-kit-doctor`, `claude-notes`, `claude-agent-models` and `claude-ledger` links from before the rename
+5. Installs `diagnose` for your user when harness is installed and diagnose is not, in any scope. It does this once and records it in `~/.local/share/claude-kit/added-plugins` (`CLAUDE_KIT_STATE_DIR` picks another folder), so a plugin you uninstall afterwards stays uninstalled
+6. Runs `./sync-qwen`, `./sync-pi`, `./sync-opencode`, `./sync-crush` and `./sync-codex`, each only when its tool (`qwen`, `pi`, `opencode`, `crush`, `codex`) is on the PATH. Each installs every plugin for your user. The tools it did not find are named in one line, so a missing sync shows. A checkout that still has a `.pi/settings.json` from the old project-level setup is reported as a failure, with the folder to delete
+7. Links `claude-kit` into `~/.local/bin` (`CLAUDE_KIT_LINK_DIR` picks another folder); a real file already at that path is left alone. It removes the `claude-kit-update`, `claude-kit-doctor`, `claude-notes`, `claude-agent-models` and `claude-ledger` links from before the rename
 
 It needs `git`, `claude` and `jq` on the PATH, plus `rsync`, `bun` and `node` when it syncs another tool. A failed pull, update or sync does not stop the others; the run ends by naming each failure and exits 1. A sync prints its output only when it fails. Start a new Claude Code session afterwards to load the updated plugins.
 
@@ -118,9 +120,9 @@ It needs `git`, `claude` and `jq` on the PATH, plus `rsync`, `bun` and `node` wh
 Use `claude-kit profile coding|ui|planning|notes` in a project to load the plugins it needs. `code` aliases `coding`; `web` aliases `ui`.
 
 - Every profile keeps `harness` and `memory`.
-- Coding adds `verify` and `draft-pr`.
+- Coding adds `verify`, `draft-pr` and `diagnose`.
 - UI adds those plus `ui-design`, Vercel and frontend-design.
-- Planning adds `planner` and `prompt-optimizer`.
+- Planning adds `planner`, `prompt-optimizer` and `diagnose`.
 - Notes keeps only `harness` and `memory`.
 
 Profiles explicitly toggle every claude-kit plugin in `.claude/settings.local.json`, preserve unrelated settings and plugins, and perform no updates. Start a new session to load the selected profile. Plugin updates do not apply a profile or change your model mappings automatically.
@@ -225,7 +227,7 @@ servers on install.
   Claude Code's transcript format may never block in Qwen Code; the script warns for
   each.
 - **register.ts plugins** (`harness`, `memory`, `planner`, `prompt-optimizer`,
-  `draft-pr`, `ui-design`) are installed with their MCP server and commands. Their
+  `draft-pr`, `ui-design`, `diagnose`) are installed with their MCP server and commands. Their
   `hooks/hooks.json` is dropped, command hooks included, so Qwen Code does not warn
   about an invalid `modules` hook event.
 - **Output styles** (harness's ADHD style) are copied to `~/.qwen/output-styles/`,

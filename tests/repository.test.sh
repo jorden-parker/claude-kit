@@ -51,8 +51,6 @@ has_kit_theme() {
 
 for themed_page in \
   plugins/draft-pr/hooks/page-style.ts \
-  plugins/ui-design/hooks/page-style.ts \
-  design-studio/monitor.html \
   notes-viewer/index.html; do
   expect "$themed_page carries every line of theme/kit-theme.css" has_kit_theme "$themed_page"
 done

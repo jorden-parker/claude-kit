@@ -58,7 +58,7 @@ expect "planner ships its small-plans slash command" log_has "planner has-comman
 expect "memory ships its handoff slash command" log_has "memory has-command handoff.md"
 expect "prompt-optimizer ships its slash command" log_has "prompt-optimizer has-command optimize.md"
 expect "the portable-commands folder is turned into commands" log_lacks "has-portable-commands-folder"
-for module_plugin in planner ui-design draft-pr memory; do
+for module_plugin in planner draft-pr memory; do
   expect "$module_plugin ships an MCP server" log_has "$module_plugin has-mcp-server"
   expect "$module_plugin declares its MCP server" log_has "$module_plugin has-mcp-json"
   expect "$module_plugin is reported as running through its MCP server" output_has "$module_plugin: installed. Its tools and slash commands run through an MCP server"

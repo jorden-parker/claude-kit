@@ -127,7 +127,7 @@ A serious tool bench painted in bright colours. The layout is a working layout: 
 
 The two halves have fixed jobs. Structure carries the work (review, watch, track, browse) and stays calm. Colour and motion carry the mood and stay at the edges: the top stripe, the topbar underline, the brand mark, the primary button and the response to a hover or press. Nothing playful sits behind text or data.
 
-The source of truth is `theme/kit-theme.css`, a block of `--kit-*` tokens and overrides that each themed page embeds after its own styles. Where the code stands today: the draft pull request pages and the design, audit and gallery pages render this system in full. The notes viewer embeds the theme and then overrides it back to a neutral white, black and blue look. The design studio monitor keeps its own dark slate and green tokens and takes only the stripe, the heading font, the focus ring and the brand mark. The ledger, daily and verify pages do not embed the theme. Those three are drift to bring in line, not second systems.
+The source of truth is `theme/kit-theme.css`, a block of `--kit-*` tokens and overrides that each themed page embeds after its own styles. Where the code stands today: the draft pull request pages render this system in full. The notes viewer embeds the theme and then overrides it back to a neutral white, black and blue look. The ledger, daily and verify pages do not embed the theme. Those two are drift to bring in line, not second systems.
 
 **Key Characteristics:**
 - Dense, calm structure with hairline borders; colour lives at the edges.
@@ -180,7 +180,7 @@ A plum-tinted neutral scale with one purple action colour, bright status colours
 **Character:** A round, friendly display face over a neutral engineering sans. Fredoka gives each page a face; Geist does the reading.
 
 ### Hierarchy
-- **Display** (600, 32px, 1.15): the page title. One per page. The design and gallery pages scale it with `clamp(32px, 5vw, 56px)` at weight 700; it drops to 26px on narrow screens.
+- **Display** (600, 32px, 1.15): the page title. One per page. It drops to 26px on narrow screens.
 - **Headline** (600, 20px): section headings (`h2`).
 - **Body** (400, 14px, 1.6): all running text and control labels (controls use weight 500).
 - **Label** (500, 12px): pills, badges, chips and captions.
@@ -267,7 +267,7 @@ Two curves only: an ease (`cubic-bezier(.2,.8,.2,1)`) for colour, shadow and pos
 
 ### Don't:
 - **Don't** override the theme back to neutral greys and a blue accent, as the notes viewer and the ledger pages do today.
-- **Don't** give a page its own palette or fonts, as the design studio monitor does today.
+- **Don't** give a page its own palette or fonts.
 - **Don't** put a gradient or the rainbow behind text, data, panels or secondary buttons.
 - **Don't** use a status colour to mark an action, or grape to report a state.
 - **Don't** add a corner radius outside 6px, 8px, 12px and the pill.

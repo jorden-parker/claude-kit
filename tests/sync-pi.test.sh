@@ -40,14 +40,14 @@ output_has() { grep -qF -- "$1" <<<"$output"; }
 manifest_has() { jq -e "$2" "$package_root/$1/package.json" >/dev/null; }
 
 expect "sync exits 0" test "$sync_status" -eq 0
-for module_plugin in planner ui-design draft-pr memory; do
+for module_plugin in planner draft-pr memory; do
   expect "$module_plugin is installed as a local package" log_has "install $package_root/$module_plugin"
   expect "$module_plugin ships its extension" test -f "$package_root/$module_plugin/plugin-host-extension.js"
   expect "$module_plugin names its extension in the manifest" manifest_has "$module_plugin" '.pi.extensions == ["./plugin-host-extension.js"]'
   expect "$module_plugin is reported as running in an extension" output_has "$module_plugin: installed. Its tools run in a pi extension"
 done
-expect "ui-design ships its skill" manifest_has ui-design '.pi.skills == ["./skills"]'
-expect "ui-design ships the skill its command loads" test -f "$package_root/ui-design/skills/ui-design/SKILL.md"
+expect "root-cause ships its skill" manifest_has root-cause '.pi.skills == ["./skills"]'
+expect "root-cause ships the skill its command loads and the method beside it" test -f "$package_root/root-cause/skills/find-root-cause/SKILL.md" -a -f "$package_root/root-cause/skills/find-root-cause/diagnosing-bugs.md"
 removes_the_earlier_menu_skill() { ! compgen -G "$package_root/*/skills/*-menu" >/dev/null; }
 expect "a -menu skill an earlier sync left is removed, now that no plugin has one" removes_the_earlier_menu_skill
 expect "a plugin with no skills names no skills" manifest_has memory '.pi | has("skills") | not'

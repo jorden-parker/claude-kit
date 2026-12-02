@@ -2,7 +2,7 @@
 
 A `Client` is a region of a mod's drawing that a second file, a "surface module", draws. Use it when a component needs local state, its own animation frames, mouse input or per-key input. For plain layout, a function component is simpler and works on more surfaces.
 
-Facts here come from the engine types (`ClientProps`, `ClientModule`, `ClientSurface`, `UiMessageArgument`, `UiFaultInput`) unless marked otherwise. In this repo, grep for those names in `plugins/ui-design/.claude-plugin/types/claude-code/index.d.ts`.
+Facts here come from the engine types (`ClientProps`, `ClientModule`, `ClientSurface`, `UiMessageArgument`, `UiFaultInput`) unless marked otherwise. In this repo, grep for those names in `plugins/draft-pr/.claude-plugin/types/claude-code/index.d.ts`.
 
 ## Contents
 

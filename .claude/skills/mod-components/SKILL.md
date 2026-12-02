@@ -15,7 +15,7 @@ Each point carries a label so you know how much to trust it:
 
 ## Start from the types for this build
 
-The engine writes its declarations into every mod at `.claude-plugin/types/claude-code/index.d.ts`. That copy is the authoritative reference for the installed Claude Code version. It is more complete than the docs, and the GitHub copy can be older. In this repo, read `plugins/ui-design/.claude-plugin/types/claude-code/index.d.ts`. [Docs, Types]
+The engine writes its declarations into every mod at `.claude-plugin/types/claude-code/index.d.ts`. That copy is the authoritative reference for the installed Claude Code version. It is more complete than the docs, and the GitHub copy can be older. In this repo, read `plugins/draft-pr/.claude-plugin/types/claude-code/index.d.ts`. [Docs, Types]
 
 The file is huge (17k+ lines), so grep for a name rather than reading it whole:
 

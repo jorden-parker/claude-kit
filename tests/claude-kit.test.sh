@@ -228,7 +228,7 @@ plugin_setting() {
 
 project="$sandbox/project"
 mkdir -p "$project/.claude"
-echo '{"permissions": {"allow": ["Bash(ls:*)"]}, "enabledPlugins": {"memory@claude-kit": true, "guards@claude-kit": true}}' \
+echo '{"permissions": {"allow": ["Bash(ls:*)"]}, "enabledPlugins": {"memory@claude-kit": true, "guards@claude-kit": true, "ui-design@claude-kit": true}}' \
   > "$project/.claude/settings.local.json"
 
 output="$(run_profile "$project" notes)"
@@ -238,6 +238,7 @@ expect "notes turns the code plugins off" [ "$(plugin_setting "$project" verify@
 expect "notes turns draft-pr off" [ "$(plugin_setting "$project" draft-pr@claude-kit)" = false ]
 expect "notes turns root-cause off" [ "$(plugin_setting "$project" root-cause@claude-kit)" = false ]
 expect "notes removes retired plugin keys" [ "$(plugin_setting "$project" guards@claude-kit)" = null ]
+expect "notes removes the key of ui-design, which left claude-kit" [ "$(plugin_setting "$project" ui-design@claude-kit)" = null ]
 expect "notes turns the web plugins off" [ "$(plugin_setting "$project" vercel@claude-plugins-official)" = false ]
 expect "a profile keeps the other plugin settings" [ "$(plugin_setting "$project" memory@claude-kit)" = true ]
 expect "a profile keeps the other settings" [ "$(jq -r '.permissions.allow[0]' "$project/.claude/settings.local.json")" = "Bash(ls:*)" ]
@@ -248,7 +249,7 @@ run_profile "$project" code >/dev/null
 expect "code turns the code plugins on" [ "$(plugin_setting "$project" verify@claude-kit)" = true ]
 expect "code turns draft-pr on" [ "$(plugin_setting "$project" draft-pr@claude-kit)" = true ]
 expect "code turns root-cause on" [ "$(plugin_setting "$project" root-cause@claude-kit)" = true ]
-expect "code turns the web plugins off" [ "$(plugin_setting "$project" ui-design@claude-kit)" = false ]
+expect "code turns the web plugins off" [ "$(plugin_setting "$project" vercel@claude-plugins-official)" = false ]
 
 fresh_project="$sandbox/fresh-project"
 mkdir -p "$fresh_project"
@@ -537,5 +538,14 @@ run_update >/dev/null
 expect "diagnose installed by hand in a project is replaced there, and root-cause is not also installed for the user" \
   [ "$(grep -c "plugin install root-cause@claude-kit" "$claude_calls")" -eq 1 ]
 expect "the replacement keeps the project scope" called "plugin install root-cause@claude-kit --scope project"
+
+state_directory="$sandbox/state-removed-plugin"
+echo '{"installed":[{"id":"harness@claude-kit","scope":"user"},{"id":"ui-design@claude-kit","scope":"project","projectPath":"'"$sandbox"'"}]}' > "$sandbox/plugins.json"
+output="$(run_update)"
+status=$?
+expect "an update with ui-design installed exits 0" [ "$status" -eq 0 ]
+expect "ui-design, which left claude-kit, is uninstalled in its own scope" called "plugin uninstall ui-design@claude-kit --scope project"
+expect "ui-design is not updated before it is uninstalled" not_called "plugin update ui-design@claude-kit"
+expect "the removal is named" grep -qxF "Removed ui-design: it is no longer part of claude-kit" <<<"$output"
 
 [ "$failures" -eq 0 ] || exit 1

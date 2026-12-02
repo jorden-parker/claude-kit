@@ -15,7 +15,7 @@ install any of them on its own. Sync scripts install the same plugins into
 | [planner](plugins/planner/)                   | `/small-plans`: splits work into small self-contained plans built by Haiku workers and reviewed by Sonnet. |
 | [prompt-optimizer](plugins/prompt-optimizer/) | `/optimize` rewrites a draft prompt with repo context and fills it into the composer. |
 | [draft-pr](plugins/draft-pr/)                 | `/draft-pr`, `/draft-pr-review`: drafts in the browser, posted only when you click.   |
-| [diagnose](plugins/diagnose/)                 | `/diagnose`, with `fix` and `plan` routes: finds the root cause of an error from a screenshot, a pasted message or a failing command with a read-only Sonnet agent, then fixes a small cause in the session or saves a larger fix as a small plan. |
+| [root-cause](plugins/root-cause/)             | `/root-cause`, with `fix` and `plan` routes: finds and proves the root cause of an error from a screenshot, a pasted message or a failing command, running every check itself, then fixes a small cause in the session or saves a larger fix as a small plan. |
 | [ui-design](plugins/ui-design/)               | `/ui-design`, with `new`, `redesign`, `audit`, `apply`, `fix` and `gallery` modes: mockups in the project's own theme, opened in the browser, a consistency audit, fixes for its findings, and a gallery of every saved design and audit. |
 
 ## Saved notes
@@ -97,7 +97,7 @@ claude-kit ledger [verify|analyze|...]         # the token ledger from the harne
 
 On a machine with only the marketplace, run or link `~/.claude/plugins/marketplaces/claude-kit/claude-kit` instead.
 
-`claude-kit update` sets up a machine and brings every installed claude-kit plugin up to date in one run. A plugin retired into another one (guards, tdd, handoff, brainstorm and the rest) is replaced by the plugin that took it over, in the same scope. A plugin that is not installed yet is installed with `claude plugin install <plugin>@claude-kit --scope user`. The one exception is a plugin added to claude-kit after your install, which today is `diagnose`: the update installs it for your user, once. Each plugin update is recorded as a fix, so `claude-kit ledger verify` can compare sessions before and after it. The first run, by its path, links it onto the PATH; after that `claude-kit update` works from any terminal:
+`claude-kit update` sets up a machine and brings every installed claude-kit plugin up to date in one run. A plugin retired into another one (guards, tdd, handoff, brainstorm and the rest) is replaced by the plugin that took it over, in the same scope. A plugin that is not installed yet is installed with `claude plugin install <plugin>@claude-kit --scope user`. The one exception is a plugin added to claude-kit after your install, which today is `root-cause`: the update installs it for your user, once. Each plugin update is recorded as a fix, so `claude-kit ledger verify` can compare sessions before and after it. The first run, by its path, links it onto the PATH; after that `claude-kit update` works from any terminal:
 
 ```
 ~/src/claude-kit/claude-kit update
@@ -107,7 +107,7 @@ On a machine with only the marketplace, run or link `~/.claude/plugins/marketpla
 2. Adds the claude-kit marketplace from this checkout if Claude Code does not have it yet
 3. Updates the claude-kit marketplace
 4. Updates every installed claude-kit plugin in its own scope
-5. Installs `diagnose` for your user when harness is installed and diagnose is not, in any scope. It does this once and records it in `~/.local/share/claude-kit/added-plugins` (`CLAUDE_KIT_STATE_DIR` picks another folder), so a plugin you uninstall afterwards stays uninstalled
+5. Installs `root-cause` for your user when harness is installed and root-cause is not, in any scope. A `diagnose` plugin, its first name, is replaced by it like any retired plugin. It does this once and records it in `~/.local/share/claude-kit/added-plugins` (`CLAUDE_KIT_STATE_DIR` picks another folder), so a plugin you uninstall afterwards stays uninstalled
 6. Runs `./sync-qwen`, `./sync-pi`, `./sync-opencode`, `./sync-crush` and `./sync-codex`, each only when its tool (`qwen`, `pi`, `opencode`, `crush`, `codex`) is on the PATH. Each installs every plugin for your user. The tools it did not find are named in one line, so a missing sync shows. A checkout that still has a `.pi/settings.json` from the old project-level setup is reported as a failure, with the folder to delete
 7. Links `claude-kit` into `~/.local/bin` (`CLAUDE_KIT_LINK_DIR` picks another folder); a real file already at that path is left alone. It removes the `claude-kit-update`, `claude-kit-doctor`, `claude-notes`, `claude-agent-models` and `claude-ledger` links from before the rename
 
@@ -120,9 +120,9 @@ It needs `git`, `claude` and `jq` on the PATH, plus `rsync`, `bun` and `node` wh
 Use `claude-kit profile coding|ui|planning|notes` in a project to load the plugins it needs. `code` aliases `coding`; `web` aliases `ui`.
 
 - Every profile keeps `harness` and `memory`.
-- Coding adds `verify`, `draft-pr` and `diagnose`.
+- Coding adds `verify`, `draft-pr` and `root-cause`.
 - UI adds those plus `ui-design`, Vercel and frontend-design.
-- Planning adds `planner`, `prompt-optimizer` and `diagnose`.
+- Planning adds `planner`, `prompt-optimizer` and `root-cause`.
 - Notes keeps only `harness` and `memory`.
 
 Profiles explicitly toggle every claude-kit plugin in `.claude/settings.local.json`, preserve unrelated settings and plugins, and perform no updates. Start a new session to load the selected profile. Plugin updates do not apply a profile or change your model mappings automatically.
@@ -210,8 +210,6 @@ store) and offers what it registers to each tool in the form that tool loads:
   and `resume` after `/handoff `. Each pi command answers `getArgumentCompletions`
   from the plugin's `prompt.autocomplete` hook. Qwen Code shows the argument hint
   only.
-- A command's `-menu` skill is not installed. It exists for hosts that list only
-  skills, and both tools list the slash command itself.
 - Left in Claude Code, because neither tool has a place for them: panes, toasts, and
   starting a new session from a command. Filling the composer works in pi only. A
   plugin's start-up host commands do not run either.
@@ -227,7 +225,7 @@ servers on install.
   Claude Code's transcript format may never block in Qwen Code; the script warns for
   each.
 - **register.ts plugins** (`harness`, `memory`, `planner`, `prompt-optimizer`,
-  `draft-pr`, `ui-design`, `diagnose`) are installed with their MCP server and commands. Their
+  `draft-pr`, `ui-design`, `root-cause`) are installed with their MCP server and commands. Their
   `hooks/hooks.json` is dropped, command hooks included, so Qwen Code does not warn
   about an invalid `modules` hook event.
 - **Output styles** (harness's ADHD style) are copied to `~/.qwen/output-styles/`,

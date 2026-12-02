@@ -57,7 +57,6 @@ expect "a command skill keeps the command's description" grep -q 'Hand the work 
 expect "a generated command becomes a skill" test -f "$(skill_file planner planner-small-plans)"
 expect "a tool plugin gets an MCP server" json_query '.mcpServers.planner.args == ["${PLUGIN_ROOT}/plugin-host-server.mjs"]' "$staging_root/planner/.mcp.json"
 expect "the MCP server bundle is built" test -f "$staging_root/planner/plugin-host-server.mjs"
-expect "menu skills are left out" test ! -e "$staging_root/planner/skills/small-plans-menu"
 expect "a plugin removed from the repo loses its staged copy" test ! -e "$staging_root/retired"
 expect "a plugin removed from the repo is removed from codex" grep -qx "plugin remove retired@claude-kit" "$sandbox/commands.log"
 expect "removal is reported" output_has "retired: removed"

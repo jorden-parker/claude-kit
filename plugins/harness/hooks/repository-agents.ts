@@ -1,5 +1,4 @@
 export const REPOSITORY_AGENT_TYPES: readonly string[] = [
-  "diagnose:root-cause",
   "harness:context-scout",
   "harness:generalist",
   "harness:planner",
@@ -10,6 +9,7 @@ export const REPOSITORY_AGENT_TYPES: readonly string[] = [
   "planner:small-plan-implementer",
   "planner:small-plan-reviewer",
   "prompt-optimizer:rewriter",
+  "root-cause:investigator",
 ];
 
 const LEGACY_AGENT_ALIASES: Record<string, string> = {

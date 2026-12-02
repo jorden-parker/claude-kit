@@ -1,6 +1,6 @@
 {
   "name": "memory",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Session memory and note management: /handoff records and resumes session recaps under ~/.local/share/handoffs/<project>/; /project-note and /project-notes write, organise, edit and audit categorised project notes under ~/.local/share/project-notes/<project>/<category>/; /tidy-notes reformats saved handoffs, project notes, small plans and brainstorms and puts their titles in title case without changing their content, and /tidy-notes terms asks how names and abbreviations are written in titles.",
   "userConfig": {
     "writer": {

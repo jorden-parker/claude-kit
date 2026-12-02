@@ -21,7 +21,7 @@ case "$*" in
   "plugin install verify@claude-kit --scope user") [ -z "${INSTALL_FAILS:-}" ] || exit 1 ;;
   "plugin install memory@claude-kit --scope user") [ -z "${INSTALL_FAILS:-}" ] || exit 1 ;;
   "plugin install planner@claude-kit --scope user") [ -z "${INSTALL_FAILS:-}" ] || exit 1 ;;
-  "plugin install diagnose@claude-kit --scope user") [ -z "${DIAGNOSE_INSTALL_FAILS:-}" ] || exit 1 ;;
+  "plugin install root-cause@claude-kit --scope user") [ -z "${ROOT_CAUSE_INSTALL_FAILS:-}" ] || exit 1 ;;
   "plugin update broken@claude-kit --scope user") exit 1 ;;
   "plugin update harness@claude-kit --scope user")
     if [ -n "${HARNESS_UP_TO_DATE:-}" ]; then
@@ -134,10 +134,10 @@ expect "other marketplaces are not updated" not_called_exactly "plugin marketpla
 expect "installed plugins of other marketplaces are not updated" not_called "plugin update ponytail@ponytail"
 expect "an available claude-kit plugin that is not installed is not updated" not_called "plugin update new-plugin@claude-kit"
 expect "an available claude-kit plugin that is not installed is never installed" not_called "plugin install new-plugin@claude-kit"
-expect "diagnose, added to claude-kit after the install, is installed for the user" called "plugin install diagnose@claude-kit --scope user"
-expect "diagnose is installed after the installed plugins are updated" \
-  calls_in_order "plugin update harness@claude-kit --scope user" "plugin install diagnose@claude-kit --scope user"
-expect "the added plugin is named" grep -qF "Installed diagnose, new in claude-kit" <<<"$output"
+expect "root-cause, added to claude-kit after the install, is installed for the user" called "plugin install root-cause@claude-kit --scope user"
+expect "root-cause is installed after the installed plugins are updated" \
+  calls_in_order "plugin update harness@claude-kit --scope user" "plugin install root-cause@claude-kit --scope user"
+expect "the added plugin is named" grep -qF "Installed root-cause, new in claude-kit" <<<"$output"
 expect "an available plugin of another marketplace is not installed" not_called "plugin install other@claude-plugins-official"
 for retired_command in claude-notes claude-agent-models claude-ledger; do
   expect "the $retired_command link from before the rename is removed" [ ! -L "$link_directory/$retired_command" ]
@@ -153,7 +153,7 @@ echo '[{"name": "claude-kit"}]' > "$sandbox/marketplaces.json"
 output="$(run_update)"
 expect "a second run exits 0" [ $? -eq 0 ]
 expect "an existing marketplace is not added again" not_called "plugin marketplace add"
-expect "diagnose is added once, so a second run does not install it again" not_called "plugin install diagnose@claude-kit"
+expect "root-cause is added once, so a second run does not install it again" not_called "plugin install root-cause@claude-kit"
 expect "existing links are kept" links_to claude-kit "$repository_root/claude-kit"
 
 rm "$link_directory/claude-kit"
@@ -236,7 +236,7 @@ status=$?
 expect "the notes profile exits 0" [ "$status" -eq 0 ]
 expect "notes turns the code plugins off" [ "$(plugin_setting "$project" verify@claude-kit)" = false ]
 expect "notes turns draft-pr off" [ "$(plugin_setting "$project" draft-pr@claude-kit)" = false ]
-expect "notes turns diagnose off" [ "$(plugin_setting "$project" diagnose@claude-kit)" = false ]
+expect "notes turns root-cause off" [ "$(plugin_setting "$project" root-cause@claude-kit)" = false ]
 expect "notes removes retired plugin keys" [ "$(plugin_setting "$project" guards@claude-kit)" = null ]
 expect "notes turns the web plugins off" [ "$(plugin_setting "$project" vercel@claude-plugins-official)" = false ]
 expect "a profile keeps the other plugin settings" [ "$(plugin_setting "$project" memory@claude-kit)" = true ]
@@ -247,7 +247,7 @@ expect "a profile says where it wrote" grep -qF "$project/.claude/settings.local
 run_profile "$project" code >/dev/null
 expect "code turns the code plugins on" [ "$(plugin_setting "$project" verify@claude-kit)" = true ]
 expect "code turns draft-pr on" [ "$(plugin_setting "$project" draft-pr@claude-kit)" = true ]
-expect "code turns diagnose on" [ "$(plugin_setting "$project" diagnose@claude-kit)" = true ]
+expect "code turns root-cause on" [ "$(plugin_setting "$project" root-cause@claude-kit)" = true ]
 expect "code turns the web plugins off" [ "$(plugin_setting "$project" ui-design@claude-kit)" = false ]
 
 fresh_project="$sandbox/fresh-project"
@@ -255,11 +255,11 @@ mkdir -p "$fresh_project"
 run_profile "$fresh_project" web >/dev/null
 expect "web turns the code plugins on in a project with no settings" [ "$(plugin_setting "$fresh_project" verify@claude-kit)" = true ]
 expect "web turns the web plugins on" [ "$(plugin_setting "$fresh_project" vercel@claude-plugins-official)" = true ]
-expect "web turns diagnose on" [ "$(plugin_setting "$fresh_project" diagnose@claude-kit)" = true ]
+expect "web turns root-cause on" [ "$(plugin_setting "$fresh_project" root-cause@claude-kit)" = true ]
 
 run_profile "$fresh_project" planning >/dev/null
 expect "planning enables planner" [ "$(plugin_setting "$fresh_project" planner@claude-kit)" = true ]
-expect "planning enables diagnose, which saves its larger fixes as small plans" [ "$(plugin_setting "$fresh_project" diagnose@claude-kit)" = true ]
+expect "planning enables root-cause, which saves its larger fixes as small plans" [ "$(plugin_setting "$fresh_project" root-cause@claude-kit)" = true ]
 expect "planning disables implementation gates" [ "$(plugin_setting "$fresh_project" verify@claude-kit)" = false ]
 expect "planning disables draft-pr" [ "$(plugin_setting "$fresh_project" draft-pr@claude-kit)" = false ]
 run_profile "$fresh_project" notes >/dev/null
@@ -497,25 +497,45 @@ expect "claude-kit ledger runs the token ledger" grep -qx "claude-ledger verify 
 state_directory="$sandbox/state-without-harness"
 echo '{"installed":[{"id":"memory@claude-kit","scope":"user"}]}' > "$sandbox/plugins.json"
 run_update >/dev/null
-expect "diagnose is not installed on a machine without harness, whose agents it needs" not_called "plugin install diagnose@claude-kit"
+expect "root-cause is not installed on a machine without harness, whose agents it needs" not_called "plugin install root-cause@claude-kit"
 echo '{"installed":[{"id":"memory@claude-kit","scope":"user"},{"id":"harness@claude-kit","scope":"user"}]}' > "$sandbox/plugins.json"
 run_update >/dev/null
-expect "diagnose is installed by the first run after harness arrives" called "plugin install diagnose@claude-kit --scope user"
+expect "root-cause is installed by the first run after harness arrives" called "plugin install root-cause@claude-kit --scope user"
 
 state_directory="$sandbox/state-already-installed"
-echo '{"installed":[{"id":"harness@claude-kit","scope":"user"},{"id":"diagnose@claude-kit","scope":"project","projectPath":"/elsewhere"}]}' > "$sandbox/plugins.json"
+echo '{"installed":[{"id":"harness@claude-kit","scope":"user"},{"id":"root-cause@claude-kit","scope":"project","projectPath":"/elsewhere"}]}' > "$sandbox/plugins.json"
 run_update >/dev/null
-expect "diagnose installed by hand in any scope is not installed again" not_called "plugin install diagnose@claude-kit"
+expect "root-cause installed by hand in any scope is not installed again" not_called "plugin install root-cause@claude-kit"
 echo '{"installed":[{"id":"harness@claude-kit","scope":"user"}]}' > "$sandbox/plugins.json"
 run_update >/dev/null
-expect "diagnose uninstalled after that stays uninstalled" not_called "plugin install diagnose@claude-kit"
+expect "root-cause uninstalled after that stays uninstalled" not_called "plugin install root-cause@claude-kit"
 
 state_directory="$sandbox/state-failed-install"
-output="$(DIAGNOSE_INSTALL_FAILS=1 run_update)"
+output="$(ROOT_CAUSE_INSTALL_FAILS=1 run_update)"
 status=$?
-expect "a failed diagnose install exits 1" [ "$status" -eq 1 ]
-expect "a failed diagnose install is named" grep -qF "Failed: install diagnose in user scope" <<<"$output"
+expect "a failed root-cause install exits 1" [ "$status" -eq 1 ]
+expect "a failed root-cause install is named" grep -qF "Failed: install root-cause in user scope" <<<"$output"
 run_update >/dev/null
-expect "a failed diagnose install is tried again on the next run" called "plugin install diagnose@claude-kit --scope user"
+expect "a failed root-cause install is tried again on the next run" called "plugin install root-cause@claude-kit --scope user"
+
+state_directory="$sandbox/state-renamed"
+mkdir -p "$state_directory"
+echo diagnose > "$state_directory/added-plugins"
+echo '{"installed":[{"id":"harness@claude-kit","scope":"user"},{"id":"diagnose@claude-kit","scope":"user"}]}' > "$sandbox/plugins.json"
+run_update >/dev/null
+expect "diagnose, the first name of root-cause, is replaced by it in the same scope" \
+  calls_in_order "plugin install root-cause@claude-kit --scope user" "plugin uninstall diagnose@claude-kit --scope user"
+expect "root-cause is installed once when it replaces diagnose" [ "$(grep -cxF "plugin install root-cause@claude-kit --scope user" "$claude_calls")" -eq 1 ]
+
+echo '{"installed":[{"id":"harness@claude-kit","scope":"user"}]}' > "$sandbox/plugins.json"
+run_update >/dev/null
+expect "root-cause is not installed where diagnose was added and then uninstalled" not_called "plugin install root-cause@claude-kit"
+
+state_directory="$sandbox/state-renamed-before-update"
+echo '{"installed":[{"id":"harness@claude-kit","scope":"user"},{"id":"diagnose@claude-kit","scope":"project","projectPath":"'"$sandbox"'"}]}' > "$sandbox/plugins.json"
+run_update >/dev/null
+expect "diagnose installed by hand in a project is replaced there, and root-cause is not also installed for the user" \
+  [ "$(grep -c "plugin install root-cause@claude-kit" "$claude_calls")" -eq 1 ]
+expect "the replacement keeps the project scope" called "plugin install root-cause@claude-kit --scope project"
 
 [ "$failures" -eq 0 ] || exit 1

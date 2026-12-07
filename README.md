@@ -88,7 +88,7 @@ claude-kit notes small-plans      # opens on one section: handoffs, project-note
 ```
 claude-kit update                              # set up this machine and update everything
 claude-kit profile coding|ui|planning|notes    # pick the plugins for the project in the current folder
-claude-kit opusplan [options] [-- claude args] # launch or apply opusplan + Haiku subagents + statusLine + spend caps
+claude-kit opusplan [options] [-- claude args] # launch or apply opusplan with spend caps; keep per-agent models
 claude-kit statusline                          # live cost/cap and context % statusLine command
 claude-kit completion zsh|bash                 # print shell autocompletion script (auto-installed by update)
 claude-kit doctor                              # compare checkout and installed plugin versions
@@ -98,6 +98,8 @@ claude-kit ledger [verify|analyze|...]         # the token ledger from the harne
 ```
 
 On a machine with only the marketplace, run or link `~/.claude/plugins/marketplaces/claude-kit/claude-kit` instead.
+
+If you previously used `opusplan --apply` or `--apply-local`, remove the old `CLAUDE_CODE_SUBAGENT_MODEL`, `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, and `CLAUDE_CODE_SUBAGENT_EFFORT` entries from `env` in `~/.claude/settings.json` or `.claude/settings.local.json`, respectively, then start a new session. Leave any overrides you set intentionally. The launcher no longer writes these keys: `harness:reviewer` can use Sonnet while `harness:worker` uses Haiku.
 
 `claude-kit update` sets up a machine and brings every installed claude-kit plugin up to date in one run. A plugin retired into another one (guards, tdd, handoff, brainstorm and the rest) is replaced by the plugin that took it over, in the same scope. A plugin that is not installed yet is installed with `claude plugin install <plugin>@claude-kit --scope user`. The one exception is a plugin added to claude-kit after your install, which today is `root-cause`: the update installs it for your user, once. A plugin removed from claude-kit with nothing in its place, which today is `ui-design`, is uninstalled. Each plugin update is recorded as a fix, so `claude-kit ledger verify` can compare sessions before and after it. The first run, by its path, links it onto the PATH; after that `claude-kit update` works from any terminal:
 

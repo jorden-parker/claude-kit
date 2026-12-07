@@ -15,6 +15,7 @@ mkdir -p "$sandbox/bin"
 cat > "$sandbox/bin/claude" <<'STUB'
 echo "$*" >> "$CLAUDE_CALLS"
 case "$*" in
+  "--model opusplan") printf '%s\n' "${CLAUDE_CODE_SUBAGENT_MODEL-unset}/${CLAUDE_CODE_SUBAGENT_MODEL_FORCE-unset}/${CLAUDE_CODE_SUBAGENT_EFFORT-unset}" ;;
   "plugin marketplace list --json") cat "$MARKETPLACES_JSON" ;;
   "plugin list --available --json") cat "$PLUGINS_JSON" ;;
   "plugin install harness@claude-kit --scope user") [ -z "${INSTALL_FAILS:-}" ] || exit 1 ;;
@@ -499,7 +500,12 @@ expect "claude-kit ledger runs the token ledger" grep -qx "claude-ledger verify 
 expect "claude-kit statusline runs the harness statusline" grep -qx "statusline " <<<"$(PATH="$system_path" bash "$fake_tools/claude-kit" statusline)"
 
 opusplan_dry_output="$(PATH="$system_path" HOME="$sandbox" bash "$repository_root/claude-kit" opusplan --dry-run --budget 5 -- -p summarize)"
-expect "claude-kit opusplan dry-run forces Haiku subagents at low effort" grep -qxF "CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1" <<<"$opusplan_dry_output"
+expect "opusplan dry-run has no subagent overrides" [ "${opusplan_dry_output#*CLAUDE_CODE_SUBAGENT_}" = "$opusplan_dry_output" ]
+opusplan_launch() {
+  PATH="$sandbox/bin:$system_path" CLAUDE_CALLS="$claude_calls" bash "$repository_root/claude-kit" opusplan
+}
+expect "opusplan leaves model and effort to the agent" [ "$(unset CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_SUBAGENT_MODEL_FORCE CLAUDE_CODE_SUBAGENT_EFFORT; opusplan_launch)" = "unset/unset/unset" ]
+expect "opusplan respects explicit subagent settings" [ "$(CLAUDE_CODE_SUBAGENT_MODEL=opus CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 CLAUDE_CODE_SUBAGENT_EFFORT=high opusplan_launch)" = "opus/1/high" ]
 expect "claude-kit opusplan dry-run passes opusplan and max-budget-usd in print mode" grep -qF "claude --model opusplan --max-budget-usd 5.00 -p summarize" <<<"$opusplan_dry_output"
 
 opusplan_settings="$sandbox/user-settings.json"
@@ -507,7 +513,7 @@ echo '{"model":"work-custom","env":{"CLAUDE_CODE_USE_BEDROCK":"1"},"permissions"
 PATH="$system_path" CLAUDE_KIT_USER_SETTINGS="$opusplan_settings" bash "$repository_root/claude-kit" opusplan --apply --statusline --deny-reads >/dev/null
 expect "claude-kit opusplan --apply preserves existing workplace model without --force" [ "$(jq -r .model "$opusplan_settings")" = "work-custom" ]
 expect "claude-kit opusplan --apply preserves existing Bedrock env" [ "$(jq -r .env.CLAUDE_CODE_USE_BEDROCK "$opusplan_settings")" = "1" ]
-expect "claude-kit opusplan --apply writes Haiku subagent force default" [ "$(jq -r .env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE "$opusplan_settings")" = "1" ]
+expect "opusplan --apply leaves subagent routing unset" jq -e '.env | keys | all(startswith("CLAUDE_CODE_SUBAGENT_") | not)' "$opusplan_settings" >/dev/null
 expect "claude-kit opusplan --apply writes statusLine command" jq -e '.statusLine.command | contains("plugins/harness/bin/statusline")' "$opusplan_settings" >/dev/null
 expect "claude-kit opusplan --apply merges Read deny rules while keeping .env" jq -e '(.permissions.deny | index("Read(./.env)") != null) and (.permissions.deny | index("Read(./package-lock.json)") != null)' "$opusplan_settings" >/dev/null
 

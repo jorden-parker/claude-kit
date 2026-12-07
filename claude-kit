@@ -4,7 +4,7 @@ set -euo pipefail
 usage="Usage: claude-kit <command>
   update                              pull this checkout, update every installed claude-kit plugin, install new ones once, sync the other tools
   profile coding|ui|planning|notes    turn plugins on or off for the project in the current folder (aliases: code, web)
-  opusplan [options] [-- claude args] launch Claude Code with opusplan + Haiku subagents, or --apply/--apply-local defaults
+  opusplan [options] [-- claude args] launch Claude Code with opusplan, or --apply/--apply-local defaults
   statusline                          render the harness cost/context statusLine from stdin JSON
   completion zsh|bash                 print shell autocompletion script (auto-installed by update)
   doctor                              compare each plugin's checkout version with the installed one
@@ -43,7 +43,7 @@ _claude_kit() {
   commands=(
     'update:pull checkout, update installed plugins, sync other tools'
     'profile:turn plugins on or off for the current project'
-    'opusplan:launch or apply opusplan with Haiku subagents and spend caps'
+    'opusplan:launch or apply opusplan with spend caps'
     'statusline:render the harness cost and context statusLine'
     'completion:print shell autocompletion script (zsh or bash)'
     'doctor:compare checkout and installed plugin versions'
@@ -322,7 +322,7 @@ run_opusplan() {
 Usage: claude-kit opusplan [options] [-- <claude args...>]
 
 Launches Claude Code with opusplan (Opus in Plan Mode, Sonnet in execution),
-Haiku subagents at low effort, 65% autocompact, and harness spend caps.
+65% autocompact, and harness spend caps. Leaves subagent model selection alone.
 
 Options:
   --effort <level>   Reasoning effort (default: medium)
@@ -381,9 +381,6 @@ EOF
         if $is_force or (.env | has($key) | not) then .env[$key] = $val else . end;
       set_safe("model"; "opusplan") |
       set_env_safe("CLAUDE_CODE_EFFORT_LEVEL"; $effort) |
-      set_env_safe("CLAUDE_CODE_SUBAGENT_MODEL"; "haiku") |
-      set_env_safe("CLAUDE_CODE_SUBAGENT_MODEL_FORCE"; "1") |
-      set_env_safe("CLAUDE_CODE_SUBAGENT_EFFORT"; "low") |
       set_env_safe("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"; "65") |
       set_env_safe("CLAUDE_KIT_SESSION_WARN_USD"; $warn_usd) |
       set_env_safe("CLAUDE_KIT_SESSION_HARD_CAP_USD"; $hard_usd) |
@@ -429,9 +426,6 @@ EOF
 
   if [ "$is_dry_run" = true ]; then
     echo "CLAUDE_CODE_EFFORT_LEVEL=$effort_level"
-    echo "CLAUDE_CODE_SUBAGENT_MODEL=haiku"
-    echo "CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1"
-    echo "CLAUDE_CODE_SUBAGENT_EFFORT=low"
     echo "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=$autocompact_pct"
     echo "CLAUDE_KIT_SESSION_WARN_USD=$warn_cap_usd"
     echo "CLAUDE_KIT_SESSION_HARD_CAP_USD=$hard_cap_usd"
@@ -442,9 +436,6 @@ EOF
   command -v claude >/dev/null || fail "claude-kit opusplan needs the claude CLI on the PATH."
   exec env \
     CLAUDE_CODE_EFFORT_LEVEL="$effort_level" \
-    CLAUDE_CODE_SUBAGENT_MODEL="haiku" \
-    CLAUDE_CODE_SUBAGENT_MODEL_FORCE="1" \
-    CLAUDE_CODE_SUBAGENT_EFFORT="low" \
     CLAUDE_AUTOCOMPACT_PCT_OVERRIDE="$autocompact_pct" \
     CLAUDE_KIT_SESSION_WARN_USD="$warn_cap_usd" \
     CLAUDE_KIT_SESSION_HARD_CAP_USD="$hard_cap_usd" \

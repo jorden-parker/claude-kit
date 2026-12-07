@@ -549,17 +549,91 @@ beforeEach(() => {
 afterEach(() => {
   delete process.env.GUARDS_DELEGATE_POLICY;
 });
-test("selective default permits direct writes, large edits and bounded checks", () => {
+test("balanced default enforces multi-file edits, large writes, and lookup budgets while allowing a single small tweak", () => {
   delete process.env.GUARDS_DELEGATE_POLICY;
-  expect(
-    decideDelegation(
-      mainEvent("Write", {
-        file_path: "/project/a.ts",
-        content: "x".repeat(3000),
-      }),
-      overBudget
-    )
-  ).toBeNull();
-  expect(decideDelegation(readEvent, overBudget)).toBeNull();
+  const smallEditFirstFile = mainEvent("Edit", {
+    file_path: "/project/a.ts",
+    old_string: "const a = 1;",
+    new_string: "const a = 2;",
+  });
+  expect(decideDelegation(smallEditFirstFile, "")).toBeNull();
+
+  const largeWrite = mainEvent("Write", {
+    file_path: "/project/a.ts",
+    content: "x".repeat(3000),
+  });
+  expect(isDenied(decideDelegation(largeWrite, ""))).toBe(true);
+  expect(reasonOf(decideDelegation(largeWrite, ""))).toContain(
+    "harness:worker"
+  );
+
+  const afterFirstEdit = transcript(
+    toolUseLine("e1", "Edit", {
+      file_path: "/project/a.ts",
+      old_string: "const a = 1;",
+      new_string: "const a = 2;",
+    })
+  );
+  const smallEditSecondFile = mainEvent("Edit", {
+    file_path: "/project/b.ts",
+    old_string: "const b = 1;",
+    new_string: "const b = 2;",
+  });
+  const secondFileDenied = decideDelegation(
+    smallEditSecondFile,
+    afterFirstEdit
+  );
+  expect(isDenied(secondFileDenied)).toBe(true);
+  expect(reasonOf(secondFileDenied)).toContain("harness:worker");
+
+  const afterWorkerSpawn = transcript(
+    afterFirstEdit,
+    toolUseLine("w1", "Agent", {
+      subagent_type: "harness:worker",
+      prompt: "update b.ts",
+    })
+  );
+  expect(decideDelegation(smallEditSecondFile, afterWorkerSpawn)).toBeNull();
+
+  expect(isDenied(decideDelegation(readEvent, overBudget))).toBe(true);
   expect(decideDelegation(bashEvent("pnpm test"), overBudget)).toBeNull();
+});
+
+test("balanced default denies cumulative edits exceeding 2000 chars on the same file", () => {
+  delete process.env.GUARDS_DELEGATE_POLICY;
+  const priorEdits = transcript(
+    toolUseLine("e1", "Edit", {
+      file_path: "/project/a.ts",
+      old_string: "x".repeat(400),
+      new_string: "y".repeat(400),
+    }),
+    toolUseLine("e2", "Edit", {
+      file_path: "/project/a.ts",
+      old_string: "x".repeat(400),
+      new_string: "y".repeat(400),
+    })
+  );
+  const thirdEdit = mainEvent("Edit", {
+    file_path: "/project/a.ts",
+    old_string: "x".repeat(250),
+    new_string: "y".repeat(250),
+  });
+  expect(isDenied(decideDelegation(thirdEdit, priorEdits))).toBe(true);
+});
+
+test("advisory or selective policy permits direct writes, large edits and lookups without denying", () => {
+  for (const policy of ["advisory", "selective"]) {
+    process.env.GUARDS_DELEGATE_POLICY = policy;
+    expect(
+      decideDelegation(
+        mainEvent("Write", {
+          file_path: "/project/a.ts",
+          content: "x".repeat(3000),
+        }),
+        overBudget
+      )
+    ).toBeNull();
+    expect(decideDelegation(readEvent, overBudget)).toBeNull();
+    expect(decideDelegation(bashEvent("pnpm test"), overBudget)).toBeNull();
+  }
 });

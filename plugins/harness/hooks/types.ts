@@ -70,3 +70,22 @@ export const rewriteInput = (
     },
   },
 });
+
+export const stopSession = (reason: string): HookResult => ({
+  output: {
+    continue: false,
+    stopReason: reason,
+  },
+});
+
+export const addContext = (
+  text: string,
+  hookEventName = "PostToolUse"
+): HookResult => ({
+  output: {
+    hookSpecificOutput: {
+      hookEventName,
+      additionalContext: text,
+    },
+  },
+});

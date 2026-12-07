@@ -485,7 +485,7 @@ output="$(PATH="$sandbox/bin:$PATH" CLAUDE_CALLS="$claude_calls" PLUGINS_JSON="$
 expect "the old claude-kit-update hands over to claude-kit update" grep -qF "Start a new Claude Code session" <<<"$output"
 
 fake_tools="$sandbox/fake-tools"
-for tool_path in notes-viewer/claude-notes agent-models/claude-agent-models plugins/harness/bin/claude-ledger; do
+for tool_path in notes-viewer/claude-notes agent-models/claude-agent-models plugins/harness/bin/claude-ledger plugins/harness/bin/statusline; do
   mkdir -p "$fake_tools/$(dirname "$tool_path")"
   printf '#!/usr/bin/env bash\necho "%s $*"\n' "$(basename "$tool_path")" > "$fake_tools/$tool_path"
   chmod +x "$fake_tools/$tool_path"
@@ -494,6 +494,20 @@ cp "$repository_root/claude-kit" "$fake_tools/claude-kit"
 expect "claude-kit notes runs the notes viewer with its arguments" grep -qx "claude-notes small-plans" <<<"$(PATH="$system_path" bash "$fake_tools/claude-kit" notes small-plans)"
 expect "claude-kit agent-models runs the agent model picker" grep -qx "claude-agent-models -list" <<<"$(PATH="$system_path" bash "$fake_tools/claude-kit" agent-models -list)"
 expect "claude-kit ledger runs the token ledger" grep -qx "claude-ledger verify all" <<<"$(PATH="$system_path" bash "$fake_tools/claude-kit" ledger verify all)"
+expect "claude-kit statusline runs the harness statusline" grep -qx "statusline " <<<"$(PATH="$system_path" bash "$fake_tools/claude-kit" statusline)"
+
+opusplan_dry_output="$(PATH="$system_path" HOME="$sandbox" bash "$repository_root/claude-kit" opusplan --dry-run --budget 5 -- -p summarize)"
+expect "claude-kit opusplan dry-run forces Haiku subagents at low effort" grep -qxF "CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1" <<<"$opusplan_dry_output"
+expect "claude-kit opusplan dry-run passes opusplan and max-budget-usd in print mode" grep -qF "claude --model opusplan --max-budget-usd 5.00 -p summarize" <<<"$opusplan_dry_output"
+
+opusplan_settings="$sandbox/user-settings.json"
+echo '{"model":"work-custom","env":{"CLAUDE_CODE_USE_BEDROCK":"1"},"permissions":{"deny":["Read(./.env)"]}}' > "$opusplan_settings"
+PATH="$system_path" CLAUDE_KIT_USER_SETTINGS="$opusplan_settings" bash "$repository_root/claude-kit" opusplan --apply --statusline --deny-reads >/dev/null
+expect "claude-kit opusplan --apply preserves existing workplace model without --force" [ "$(jq -r .model "$opusplan_settings")" = "work-custom" ]
+expect "claude-kit opusplan --apply preserves existing Bedrock env" [ "$(jq -r .env.CLAUDE_CODE_USE_BEDROCK "$opusplan_settings")" = "1" ]
+expect "claude-kit opusplan --apply writes Haiku subagent force default" [ "$(jq -r .env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE "$opusplan_settings")" = "1" ]
+expect "claude-kit opusplan --apply writes statusLine command" jq -e '.statusLine.command | contains("plugins/harness/bin/statusline")' "$opusplan_settings" >/dev/null
+expect "claude-kit opusplan --apply merges Read deny rules while keeping .env" jq -e '(.permissions.deny | index("Read(./.env)") != null) and (.permissions.deny | index("Read(./package-lock.json)") != null)' "$opusplan_settings" >/dev/null
 
 state_directory="$sandbox/state-without-harness"
 echo '{"installed":[{"id":"memory@claude-kit","scope":"user"}]}' > "$sandbox/plugins.json"

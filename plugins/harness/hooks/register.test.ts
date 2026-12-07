@@ -69,3 +69,103 @@ test("prompt.attachment drops todo_reminder attachments", () => {
     attachment!.handler({}, { type: "todo_reminder" }, () => null)
   ).toEqual({ text: null });
 });
+
+test.each([
+  ["http://127.0.0.1:11434", "", "qwen4:35b-a3b"],
+  ["https://api.anthropic.com", "", "sonnet"],
+  ["http://localhost:8435", "", "sonnet"],
+  ["http://localhost:11434", "1", "sonnet"],
+])(
+  "agent.spawn isolates Ollama choices for %s (Bedrock %s)",
+  async (url, bedrock, expected) => {
+    const spawn = collectHandlers().find(
+      (entry) => entry.event === "agent.spawn"
+    )!.handler;
+    const result = await spawn(
+      {
+        env: {
+          get: async (key: string) =>
+            ({
+              HOME: "/home/test",
+              ANTHROPIC_BASE_URL: url,
+              CLAUDE_CODE_USE_BEDROCK: bedrock,
+            })[key],
+        },
+        fs: {
+          read: async (path: string) =>
+            JSON.stringify({
+              "harness:context-scout": path.endsWith("agent-models-ollama.json")
+                ? "qwen4:35b-a3b"
+                : "sonnet",
+            }),
+        },
+        http: {
+          fetch: async () => ({
+            status: 200,
+            text: '{"models":[{"name":"qwen4:35b-a3b"}]}',
+          }),
+        },
+      },
+      { subagentType: "harness:context-scout", model: "haiku" },
+      (event) => event
+    );
+    expect(result.model).toBe(expected);
+  }
+);
+
+test("local session blocks paid, cloud-backed and unavailable model requests", async () => {
+  const step = collectHandlers().find(
+    (entry) => entry.event === "turn.step"
+  )!.handler;
+  const engine = {
+    env: {
+      get: async (key: string) =>
+        key === "ANTHROPIC_BASE_URL" ? "http://127.0.0.1:11434" : undefined,
+    },
+    http: {
+      fetch: async () => ({
+        status: 200,
+        text: JSON.stringify({
+          models: [
+            { name: "qwen4:35b-a3b" },
+            { name: "remote:latest", remote_host: "https://ollama.com" },
+          ],
+        }),
+      }),
+    },
+  };
+  const request = async (model: string) => {
+    const stream = step(engine, { model }, async function* () {
+      return "sent";
+    });
+    return (await stream.next()).value;
+  };
+  for (const model of ["claude-haiku-4-5", "remote:latest", "missing:latest"]) {
+    expect((await request(model)).usage).toBeNull();
+  }
+  expect(await request("qwen4:35b-a3b")).toBe("sent");
+  engine.http.fetch = async () => {
+    throw new Error("offline");
+  };
+  expect((await request("qwen4:35b-a3b")).usage).toBeNull();
+});
+
+test("Ollama agent with no saved model cannot spawn on a paid alias", async () => {
+  const spawn = collectHandlers().find(
+    (entry) => entry.event === "agent.spawn"
+  )!.handler;
+  const result = await spawn(
+    {
+      env: {
+        get: async (key: string) =>
+          key === "ANTHROPIC_BASE_URL" ? "http://localhost:11434" : undefined,
+      },
+      http: { fetch: async () => ({ status: 200, text: '{"models":[]}' }) },
+    },
+    { subagentType: "harness:context-scout", model: "haiku" },
+    () => {
+      throw new Error("must not spawn");
+    }
+  );
+  expect(result.deny).toContain("claude-kit agent-models -ollama");
+});

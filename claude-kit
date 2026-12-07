@@ -10,7 +10,7 @@ usage="Usage: claude-kit <command>
   doctor                              compare each plugin's checkout version with the installed one
   sync <host> [options] [plugin...]   sync plugins into pi, qwen, opencode, crush or codex
   notes [section]                     open the saved notes in the browser
-  agent-models [-list]                pick the model each of this repo's subagents runs on
+  agent-models [-ollama] [-list]      pick the model each of this repo's subagents runs on
   ledger [report options]             show the token ledger; ledger verify, analyze, diagnose and rescan too"
 
 sync_usage="Usage: claude-kit sync <pi|qwen|opencode|crush|codex> [options] [plugin...]
@@ -128,6 +128,7 @@ _claude_kit() {
       ;;
     agent-models)
       _arguments \
+        '-ollama[Pick installed models for local Ollama sessions]' \
         '-list[Print agents and models, then exit]' \
         '-repo[Repository checkout path]:path:_files -/'
       ;;
@@ -188,7 +189,7 @@ _claude_kit_complete() {
       COMPREPLY=( $(compgen -W "$options $(_claude_kit_sync_plugins)" -- "$cur") )
       return 0 ;;
     notes) COMPREPLY=( $(compgen -W "handoffs project-notes small-plans brainstorm" -- "$cur") ); return 0 ;;
-    agent-models) COMPREPLY=( $(compgen -W "-list -repo" -- "$cur") ); return 0 ;;
+    agent-models) COMPREPLY=( $(compgen -W "-ollama -list -repo" -- "$cur") ); return 0 ;;
     ledger) COMPREPLY=( $(compgen -W "verify analyze diagnose rescan --fixed --days --help" -- "$cur") ); return 0 ;;
   esac
 }
@@ -223,6 +224,7 @@ complete -c claude-kit -n '__claude_kit_at' -a sync -d 'Sync plugins into anothe
 complete -c claude-kit -n '__claude_kit_at profile' -a 'coding ui planning notes code web'
 complete -c claude-kit -n '__claude_kit_at completion' -a 'zsh bash fish'
 complete -c claude-kit -n '__claude_kit_at notes' -a 'handoffs project-notes small-plans brainstorm'
+complete -c claude-kit -n '__claude_kit_at agent-models' -o ollama -d 'Pick installed models for local Ollama sessions'
 complete -c claude-kit -n '__claude_kit_at ledger' -a 'verify analyze diagnose rescan'
 complete -c claude-kit -n '__claude_kit_at sync' -a pi -d 'Pi (user or current project)'
 complete -c claude-kit -n '__claude_kit_at sync' -a qwen -d 'Qwen Code'

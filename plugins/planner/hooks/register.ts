@@ -1529,12 +1529,12 @@ const FINISH_FAILURE = `When it answers that a git step failed, the plan is not 
 
 const AGENT_STEPS = `2. Start the ${IMPLEMENTER_AGENT} agent. Its prompt is the plan file's absolute path, then a line \`Worktree: <path>\`. It answers DONE or BLOCKED.
 3. On DONE, ${CHECK_CALL} When Lint, Fallow or Tests is FAIL, start a new ${IMPLEMENTER_AGENT} agent with the two lines, then a line \`Fix: <report path>\`, and call ${QUALIFIED_CHECK_TOOL_NAME} again. Allow at most ${MAX_GUARD_ROUNDS} such rounds, then go to step 7; a failing guard does not count as a fix round.
-4. Start the ${REVIEWER_AGENT} agent with the two lines, then a line \`Report: <report path>\`. It answers PASS, or FAIL and \`Findings: <path>\`.
+4. Start the ${REVIEWER_AGENT} agent with the two lines, then a line \`Report: <report path>\`. Compare the changed files with the plan yourself. For each file the plan did not name, append \`Unplanned file: <path> — <why this plan needs the change>\` to the reviewer's prompt. Cite the step or check and what would break without the edit. It answers PASS, or FAIL and \`Findings: <path>\`.
 5. On PASS, ${FINISH_CALL} Never call it before the reviewer answers PASS or you have fixed its findings in step 6. ${FINISH_FAILURE}
 6. On FAIL, fix it yourself: read the findings file and the plan, make the fixes in the worktree, then call ${QUALIFIED_CHECK_TOOL_NAME} again and fix what it fails too. When no line is FAIL, go to step 5 without a second review. Never send review findings to an implementer and never start the reviewer again for that plan.
 7. When the implementer answers BLOCKED, or a guard still fails after ${MAX_GUARD_ROUNDS} rounds, find the root cause: read the plan and its report file. When another plan provides the missing piece, build that plan first, then run \`git -C <worktree> merge <base branch>\` so this plan's worktree holds it; when the plan is wrong, correct the plan file; otherwise start a new ${IMPLEMENTER_AGENT} agent with the two lines, a \`Fix: <path>\` line and the cause. Keep going while each attempt changes the failure. Set the status to blocked only when the fix needs something only the user can give, or two attempts in a row leave the failure unchanged; the reason says what you tried and what is still needed. Keep its worktree and go on with the next plan that does not depend on it.`;
 
-const SOLO_STEPS = `2. Implement the plan yourself in the worktree: do its steps in order and change only the files it names.
+const SOLO_STEPS = `2. Implement the plan yourself in the worktree: do its steps in order and keep edits limited to what they require.
 3. Then ${CHECK_CALL} When a line is FAIL, fix it yourself and call ${QUALIFIED_CHECK_TOOL_NAME} again.
 4. Review the work yourself: read the diff in the worktree against each step and each line of the plan's \`## Review\` section, fix what the work does not do, and call ${QUALIFIED_CHECK_TOOL_NAME} again when you changed a file.
 5. When no line is FAIL and your review finds nothing left, ${FINISH_CALL} ${FINISH_FAILURE}
@@ -1555,7 +1555,10 @@ const composeBuildInstruction = (
 Plans not done (file, title, kind, status, depends on, check command):
 ${planLines.join("\n")}
 
+When reviewing the diff yourself, record why each unplanned file was necessary and verify that reason against the diff. Reject unrelated edits, not a necessary change solely because its path was omitted.
+
 Each plan is built in its own git worktree, on its own branch, and every finished plan is squash-merged into one base worktree:
+- Confirm the checkout is for the repository the plan actually targets before starting work. A set picked from another project folder does not switch repositories; ask for the correct checkout if it is unclear.
 - Base worktree: one checkout takes the work of every plan. Decide it once, before the first plan. When ${setFolder}/${BASE_WORKTREE_FILE_NAME} names a folder that exists, use it. Otherwise it is the checkout where the build started, when that is on a branch other than the repository's default branch, or when the user or the project's instructions say work goes straight to the default branch. When you are not sure, ask the user with AskUserQuestion, offering that checkout first and then the other folders of \`git worktree list\`: you are not sure when that checkout is on the default branch and nothing says the work belongs there, when it is on no branch, or when the user named another place. Write the chosen folder's absolute path to that file with Write. The base branch is the branch checked out in the base worktree.
 - Branch name: when ${projectFolder}/${BRANCH_CONVENTION_FILE_NAME} exists, follow the convention it states. Otherwise start a harness:context-scout agent with model "haiku" to read the repository's CONTRIBUTING.md, CLAUDE.md, AGENTS.md, the guides under .github/ and docs/, and \`git branch -a --sort=-committerdate | head -n 20\`, and reply with the branch naming convention in one line, or "none"; write that line to the file with Write. When the convention is none, name the branch \`<type>/<plan slug>\`, the type from the plan's kind: feat for a feature, bug for a fix, refactor, test, docs or chore.
 - Base: every plan's branch starts from the base branch, which already holds the work of every plan finished before it.
@@ -2052,21 +2055,10 @@ const startBuild = async (
 const buildSet = async (
   engine: EngineInterface,
   projectFolder: string,
-  setNames: string[],
-  pickedName: string | undefined,
-  requestedName: string,
+  setName: string,
   requestedPlan: string,
   shouldBuildSolo: boolean
 ): Promise<{ text: string }> => {
-  if (pickedName === undefined)
-    return {
-      text: `No set was picked. Run /${COMMAND_NAME} build <set> with one of: ${setNames.join(", ")}.`,
-    };
-  const setName = matchSetNames(setNames, pickedName)[0];
-  if (!setName)
-    return {
-      text: `No plans are saved for this project${requestedName ? ` in a set named like "${requestedName}"` : ""}. Run /${COMMAND_NAME} <work to plan> first.`,
-    };
   const setFolder = `${projectFolder}/${setName}`;
   await writeSetIndex(engine, setFolder);
   const planNames = await listPlanNamesNotDone(engine, setFolder);
@@ -2137,48 +2129,87 @@ const listSetNamesNotDone = async (
     )
   ).filter(Boolean);
 
-const buildPlans = async (
+const pickSavedSet = async (
+  engine: EngineInterface,
+  requestedName: string,
+  onPick: (projectFolder: string, name: string) => Promise<{ text: string }>
+) => {
+  if (requestedName) {
+    const folder = await resolveProjectFolder(engine);
+    const name = matchSetNames(
+      await listSavedSetNames(engine, folder),
+      requestedName
+    )[0];
+    return name
+      ? onPick(folder, name)
+      : {
+          text: `No plans are saved for this project in a set named like "${requestedName}". Run /${COMMAND_NAME} <work to plan> first.`,
+        };
+  }
+  const root = await resolvePlansRoot(engine);
+  const projects = (await engine.fs.list(root).catch(() => [])).filter(
+    (entry) => entry.kind === "dir"
+  );
+  let hasSavedSets = false;
+  const sets = (
+    await Promise.all(
+      projects.map(async ({ name: project }) => {
+        const folder = `${root}/${project}`;
+        const saved = await listSavedSetNames(engine, folder);
+        if (saved.length) hasSavedSets = true;
+        const names = await listSetNamesNotDone(engine, folder, saved);
+        return names.map((name) => ({ project, folder, name }));
+      })
+    )
+  )
+    .flat()
+    .sort(
+      (a, b) =>
+        b.name.localeCompare(a.name) || a.project.localeCompare(b.project)
+    );
+  if (!sets.length)
+    return {
+      text: hasSavedSets ? "Every plan is done." : "No plans are saved yet.",
+    };
+  if (sets.length === 1) return onPick(sets[0]!.folder, sets[0]!.name);
+  const multiProject = new Set(sets.map((set) => set.project)).size > 1;
+  const choices = new Map(
+    sets.map((set) => [
+      multiProject ? `${set.project}/${set.name}` : set.name,
+      set,
+    ])
+  );
+  return chooseFromList(
+    engine,
+    "Plan set",
+    SET_QUESTION,
+    [...choices.keys()],
+    (key) => {
+      const set = choices.get(key)!;
+      return multiProject
+        ? `${set.project} · ${labelSet(set.name)}`
+        : labelSet(set.name);
+    },
+    async (key) => {
+      const set = key && choices.get(key);
+      return set
+        ? onPick(set.folder, set.name)
+        : {
+            text: `No set was picked. Available sets: ${[...choices.keys()].join(", ")}.`,
+          };
+    }
+  );
+};
+
+const buildPlans = (
   engine: EngineInterface,
   requestedName: string,
   requestedPlan: string,
   shouldBuildSolo: boolean
-) => {
-  const projectFolder = await resolveProjectFolder(engine);
-  const savedSetNames = await listSetsNewestFirst(engine);
-  const setNamesNotDone = await listSetNamesNotDone(
-    engine,
-    projectFolder,
-    savedSetNames
+) =>
+  pickSavedSet(engine, requestedName, (folder, name) =>
+    buildSet(engine, folder, name, requestedPlan, shouldBuildSolo)
   );
-  if (
-    !requestedName &&
-    savedSetNames.length > 0 &&
-    setNamesNotDone.length === 0
-  )
-    return { text: `Every plan of this project is done.` };
-  const setNames = requestedName ? savedSetNames : setNamesNotDone;
-  const shouldAsk = !requestedName && setNames.length > 1;
-  const buildPicked = (pickedName: string | undefined) =>
-    buildSet(
-      engine,
-      projectFolder,
-      setNames,
-      pickedName,
-      requestedName,
-      requestedPlan,
-      shouldBuildSolo
-    );
-  return shouldAsk
-    ? chooseFromList(
-        engine,
-        "Plan set",
-        SET_QUESTION,
-        setNames,
-        labelSet,
-        buildPicked
-      )
-    : buildPicked(requestedName);
-};
 
 const askClaudeToReview = (
   engine: EngineInterface,
@@ -2223,20 +2254,9 @@ const askClaudeToReview = (
 const reviewSet = async (
   engine: EngineInterface,
   projectFolder: string,
-  setNames: string[],
-  pickedName: string | undefined,
-  requestedName: string,
+  setName: string,
   requestedPlan: string
 ): Promise<{ text: string }> => {
-  if (pickedName === undefined)
-    return {
-      text: `No set was picked. Run /${COMMAND_NAME} review <set> with one of: ${setNames.join(", ")}.`,
-    };
-  const setName = matchSetNames(setNames, pickedName)[0];
-  if (!setName)
-    return {
-      text: `No plans are saved for this project${requestedName ? ` in a set named like "${requestedName}"` : ""}. Run /${COMMAND_NAME} <work to plan> first.`,
-    };
   const setFolder = `${projectFolder}/${setName}`;
   const planNames = await listPlanNamesNotDone(engine, setFolder);
   const noPlanText = `No plan was picked. Run /${COMMAND_NAME} review ${setName} <order> with one of the plans not done: ${planNames.join(", ")}.`;
@@ -2271,32 +2291,10 @@ const reviewPlans = async (
   engine: EngineInterface,
   requestedName: string,
   requestedPlan: string
-) => {
-  const projectFolder = await resolveProjectFolder(engine);
-  const savedSetNames = await listSetsNewestFirst(engine);
-  const setNames = requestedName
-    ? savedSetNames
-    : await listSetNamesNotDone(engine, projectFolder, savedSetNames);
-  const reviewPicked = (pickedName: string | undefined) =>
-    reviewSet(
-      engine,
-      projectFolder,
-      setNames,
-      pickedName,
-      requestedName,
-      requestedPlan
-    );
-  return !requestedName && setNames.length > 1
-    ? chooseFromList(
-        engine,
-        "Plan set",
-        SET_QUESTION,
-        setNames,
-        labelSet,
-        reviewPicked
-      )
-    : reviewPicked(requestedName);
-};
+) =>
+  pickSavedSet(engine, requestedName, (folder, name) =>
+    reviewSet(engine, folder, name, requestedPlan)
+  );
 
 const runReviewCommand = (
   engine: EngineInterface,

@@ -1027,6 +1027,9 @@ test("/small-plans build has a reviewer agent review each plan and the session f
     "Never send review findings to an implementer"
   );
   expect(submittedPrompts[0]).not.toContain("Fix: <findings path>");
+  expect(submittedPrompts[0]).toContain(
+    "Unplanned file: <path> — <why this plan needs the change>"
+  );
   expect(submittedPrompts[0]).not.toContain("fix rounds");
   expect(submittedPrompts[0]).toContain(
     "or a guard still fails after 3 rounds, find the root cause: read the plan and its report file"
@@ -2952,6 +2955,25 @@ test("/small-plans build without solo starts the implementer and reviewer agents
 
   expect(submittedPrompts[0]).not.toContain(SOLO_RULE);
 });
+
+for (const command of ["build", "review"]) {
+  test(`/small-plans ${command} picks between identically named sets across projects`, async ($, on) => {
+    trackPane(on, true);
+    const other = `${PLANS_FOLDER}/other/${STANDALONE_SET}`;
+    const { submittedPrompts, clock } = await runCommand($, on, command, {
+      [STANDALONE_SET_PLAN]: "status: pending",
+      [`${other}/01-other.md`]: "status: pending",
+    });
+    const drawing = await mountPicker($);
+    const rows = await drawing.findAll({ type: "Button" });
+    expect(rows).toHaveLength(2);
+    const row = rows.find((button) => button.text.includes("other"));
+    expect(row).toBeDefined();
+    await drawing.press({ key: row!.key! });
+    await clock.settle();
+    expect(submittedPrompts[0]).toContain(other);
+  });
+}
 
 const FIVE_SETS = Object.fromEntries(
   [21, 22, 23, 24, 25].map((day) => [

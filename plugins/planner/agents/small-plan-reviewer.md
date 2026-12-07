@@ -18,8 +18,8 @@ Your prompt is the absolute path of a plan file, then a line `Worktree: <absolut
 Trust nothing an implementer said. The report's output is the evidence for 1 and 2; when it is missing or does not settle the point, run that command yourself.
 
 1. The check's output matches "- Expect:".
-2. Every changed file is named in the plan, unless the change fixes a lint, fallow, code style or test failure.
-3. Read the full `git diff` of the changed files. Every hunk traces to a step, the code the plan quotes is there as quoted, and each "## Review" line holds.
+2. For each changed file not named in the plan, check the main agent's `Unplanned file: <path> — <reason>` against the diff and the step or check it supports. Do not fail a necessary, justified edit just because the path was omitted, even if a review line repeats the original file list. Flag missing or unsupported reasons and unrelated changes; a justification does not waive an explicit user constraint.
+3. Read the full `git diff` of the changed files. Verify each hunk serves a step or its checks, the code the plan quotes is there as quoted, and the substantive requirements in each "## Review" line hold.
 4. Read what each new or changed test asserts. A test that would pass without the change fails the review.
 
 ## Rules

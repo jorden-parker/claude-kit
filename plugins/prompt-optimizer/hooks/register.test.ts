@@ -1527,7 +1527,11 @@ test(
 
 const mountOptimizerBand = (
   $: Engine,
-  overrides: { hasSurvey?: boolean; bodyColumns?: number } = {}
+  overrides: {
+    hasSurvey?: boolean;
+    bodyColumns?: number;
+    maxRows?: number;
+  } = {}
 ) =>
   $.ui.mount({
     plugin: "prompt-optimizer",
@@ -1537,7 +1541,7 @@ const mountOptimizerBand = (
       hasSurvey: overrides.hasSurvey ?? false,
       isCollapsed: false,
       isWorking: false,
-      maxRows: 20,
+      maxRows: overrides.maxRows ?? 20,
       bodyColumns: overrides.bodyColumns ?? 90,
       scroll: { offset: 0, bodyRows: 20 },
       view: {},
@@ -1580,6 +1584,28 @@ const readBar = async (band: Awaited<ReturnType<typeof mountOptimizerBand>>) =>
   (await band.findAll({ type: "Text", text: /^[▰▱]$/ }))
     .map((segment) => segment.text)
     .join("");
+
+testWithEmptySession(
+  "the optimizer keeps a readable status in a narrow one-row slot",
+  async ($, on) => {
+    const clock = mock.clock(on, { now: 1_000 });
+    const release = holdModelReply(on);
+    const band = await mountOptimizerBand($, { bodyColumns: 16, maxRows: 1 });
+    const running = $.command.run(optimize("fix bug"));
+    try {
+      await clock.settle();
+      expect(
+        await band.find({ type: "Text", text: /^Optimizing · 0s$/ })
+      ).toBeDefined();
+      expect(await readBar(band)).toBe("");
+    } finally {
+      release();
+      await running;
+    }
+  },
+  undefined,
+  false
+);
 
 testWithEmptySession(
   "while optimizing the band shows the title, spinner, elapsed seconds and a sweeping bar",

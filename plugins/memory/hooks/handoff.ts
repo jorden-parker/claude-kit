@@ -91,6 +91,8 @@ const SAVING_STEP = 2;
 const SPINNER_FRAMES = [..."⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"];
 const SPINNER_INTERVAL_MS = 100;
 const BOX_SIDE_PADDING = 2;
+// Leave room for both button labels, their chrome, and the footer gaps.
+const FOOTER_ACTION_COLUMNS = 26;
 const NOTES_INPUT_ROWS = 3;
 const NOTES_BOX_TITLE = "Handoff notes";
 const RESUME_BOX_TITLE = "Resume a handoff";
@@ -127,6 +129,7 @@ const BOX_WORDING = {
     placeholder: "Optional: anything the recap should carry along",
     submitLabel: "hand off",
     keysHint: "Enter hands off · Tab moves · Cancel to drop",
+    compactHint: "Tab to reach actions",
   },
   resume: {
     heading: "Resume a handoff",
@@ -134,6 +137,7 @@ const BOX_WORDING = {
     submitLabel: "resume",
     keysHint:
       "Enter resumes the latest · Tab to the list to pick another · Cancel to drop",
+    compactHint: "Tab to pick a handoff",
   },
 };
 
@@ -1185,6 +1189,9 @@ const drawBox = (
 ) => {
   const { Box, Text, Input, Select, Button } = engine.ui.resolve(e);
   const wording = BOX_WORDING[box.kind];
+  const stackFooter =
+    e.props.bodyColumns - 2 * BOX_SIDE_PADDING <
+    FOOTER_ACTION_COLUMNS + wording.keysHint.length;
   return h(
     Box,
     {
@@ -1234,7 +1241,7 @@ const drawBox = (
       Box,
       {
         key: "handoff-footer",
-        flexDirection: "row",
+        flexDirection: stackFooter ? "column" : "row",
         justifyContent: "space-between",
         columnGap: 2,
       },
@@ -1262,8 +1269,15 @@ const drawBox = (
       ),
       h(
         Box,
-        { flexShrink: 1, justifyContent: "flex-end" },
-        h(Text, { dimColor: true, wrap: "truncate-end" }, wording.keysHint)
+        {
+          flexShrink: 1,
+          justifyContent: stackFooter ? "flex-start" : "flex-end",
+        },
+        h(
+          Text,
+          { dimColor: true, wrap: stackFooter ? "wrap" : "truncate-end" },
+          stackFooter ? wording.compactHint : wording.keysHint
+        )
       )
     )
   ) as RenderElement;

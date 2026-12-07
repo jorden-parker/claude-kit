@@ -1,6 +1,6 @@
 {
   "name": "prompt-optimizer",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "/optimize rewrites a draft prompt with repo context and fills it into the composer",
   "userConfig": {
     "model": {

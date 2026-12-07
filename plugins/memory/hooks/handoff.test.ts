@@ -1969,6 +1969,31 @@ testWithSession(
 );
 
 testWithSession(
+  "a narrow resume pane puts picker navigation below the actions instead of clipping it",
+  [],
+  async ($, on, handoffFiles) => {
+    const toasts = collectToasts(on);
+    placeBoxPane(on);
+    seedHandoff(handoffFiles, 1, "First recap");
+    seedHandoff(handoffFiles, 2, "Second recap");
+    await $.command.run(handoff("resume"));
+    const pane = await $.ui.mount({
+      ...BOX_PANE,
+      props: { ...BOX_PANE.props, bodyColumns: 36 },
+    });
+
+    expect((await pane.find({ key: "handoff-footer" }))?.props).toMatchObject({
+      flexDirection: "column",
+    });
+    expect(
+      await pane.find({ type: "Text", text: "Tab to pick a handoff" })
+    ).toBeDefined();
+    await pane.press({ key: "cancel" });
+    expect(toasts).toContain("Handoff cancelled.");
+  }
+);
+
+testWithSession(
   "the notes box keeps two columns at the sides and one row above it, none below",
   CONVERSATION,
   async ($, on) => {

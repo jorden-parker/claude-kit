@@ -2859,6 +2859,35 @@ test("/small-plans build lists every plan in the pane, Whole set last", async ($
   expect(labels).toEqual([...SIX_SET_PLANS, "Whole set"]);
 });
 
+test("a long plan list fits a compact pane and the last plan can be built", async ($, on) => {
+  const { openings, closings } = trackPane(on, true);
+  const plans = Array.from(
+    { length: 24 },
+    (_, i) => `${String(i + 1).padStart(2, "0")}-task`
+  );
+  const { submittedPrompts, clock } = await runCommand(
+    $,
+    on,
+    "build",
+    Object.fromEntries(
+      plans.map((plan) => [`${SET_FOLDER}/${plan}.md`, "status: pending"])
+    )
+  );
+  expect(openings[0]).toMatchObject({ rows: 5 });
+  const drawing = await mountPicker($);
+  const select = await drawing.find({ type: "Select" });
+  expect(select?.props.options).toEqual([
+    ...plans.map((value, i) => ({ value, label: `${i + 1} · Task` })),
+    { value: "Whole set", label: "Whole set" },
+  ]);
+  await drawing.select({ key: select!.key!, value: "24-task" });
+  await clock.settle();
+  expect(closings).toEqual(["close"]);
+  expect(submittedPrompts[0]).toContain(
+    `Build only the plan at ${SET_FOLDER}/24-task.md.`
+  );
+});
+
 test("pressing a plan row closes the pane and builds that plan", async ($, on) => {
   const { closings } = trackPane(on, true);
   const { submittedPrompts, clock } = await runCommand(

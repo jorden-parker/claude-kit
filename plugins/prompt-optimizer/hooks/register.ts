@@ -488,6 +488,7 @@ const BAR_SEGMENTS = 16;
 const BAR_LIT_SEGMENTS = 4;
 const FRAME_MILLISECONDS = 100;
 const MINIMUM_BAR_COLUMNS = 50;
+const MINIMUM_ANIMATED_ROW_COLUMNS = 32;
 
 let optimizeStartedAt: number | undefined;
 let progressTimer: { cancel: () => void } | undefined;
@@ -544,13 +545,20 @@ export const register: Register = (on, options) => {
     const elapsed = Math.max((await $.clock.now()) - optimizeStartedAt, 0);
     const frame = Math.floor(elapsed / FRAME_MILLISECONDS);
     const { Box, Text } = $.ui.resolve(e);
+    const elapsedLabel = `${Math.floor(elapsed / 1000)}s`;
+    if (e.props.bodyColumns < MINIMUM_ANIMATED_ROW_COLUMNS) {
+      return Text({
+        wrap: "truncate-end",
+        children: [`Optimizing · ${elapsedLabel}`],
+      });
+    }
     const hasBar = e.props.bodyColumns >= MINIMUM_BAR_COLUMNS;
     return Box({
       key: "prompt-optimizer-band",
       flexDirection: "row",
       columnGap: 2,
       paddingX: 2,
-      marginTop: 1,
+      marginTop: e.props.maxRows > 1 ? 1 : 0,
       children: [
         Text({
           weight: "semibold",
@@ -582,7 +590,7 @@ export const register: Register = (on, options) => {
         Text({
           dimColor: true,
           tabular: true,
-          children: [`${Math.floor(elapsed / 1000)}s`],
+          children: [elapsedLabel],
         }),
       ],
     });

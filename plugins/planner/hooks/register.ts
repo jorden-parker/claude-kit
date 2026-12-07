@@ -2329,6 +2329,7 @@ const STATE_OF_STATUS: Record<string, BoardState> = {
   pending: "waiting",
 };
 
+const MAX_PICKER_BUTTONS = 8;
 const PICKER_PANE_ID = "small-plans-picker-pane";
 const PICK_IN_PANE_TEXT = "Pick one in the pane below…";
 
@@ -2352,7 +2353,7 @@ const openPickerPane = async (
       focus: true,
       closeOnEscape: true,
       holdToasts: true,
-      rows: rows.length + 3,
+      rows: rows.length > MAX_PICKER_BUTTONS ? 5 : rows.length + 3,
     });
     if (openResult?.isPlaced) return true;
     if (openResult) await engine.ui.close({ id: PICKER_PANE_ID });
@@ -2579,7 +2580,19 @@ const renderBoard = (
 
 export const register: Register = (on) => {
   on("ui.render", { component: "Pane", requestId: PICKER_PANE_ID }, ($, e) => {
-    const { Box, Button, Text } = $.ui.resolve(e);
+    const { Box, Button, Select, Text } = $.ui.resolve(e);
+    if (picker.rows.length > MAX_PICKER_BUTTONS)
+      return h(
+        Box,
+        { flexDirection: "column" },
+        Select({
+          key: "pick-option",
+          autoFocus: true,
+          options: picker.rows,
+          onSelect: (value) => pickRow($, value),
+        }),
+        h(Text, { dimColor: true }, "Arrows move · Enter picks · Esc closes")
+      ) as RenderElement;
     return h(
       Box,
       { flexDirection: "column" },

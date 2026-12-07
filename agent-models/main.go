@@ -3,8 +3,10 @@ package main
 import (
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -24,7 +26,8 @@ func run() error {
 		return err
 	}
 	repository := flag.String("repo", "", "repository root (default: found from the working directory)")
-	choicesPath := flag.String("file", filepath.Join(home, ".claude", "agent-models.json"), "saved choices file")
+	choicesPath := flag.String("file", "", "override the saved choices file")
+	isOllama := flag.Bool("ollama", false, "pick installed local Ollama models for Ollama sessions only")
 	isListOnly := flag.Bool("list", false, "print agents and models, then exit")
 	flag.Parse()
 
@@ -41,13 +44,35 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	settings, err := loadSettings(filepath.Join(home, ".claude", "settings.json"))
-	if err != nil {
-		return err
+	var models []string
+	var note string
+	fileName := "agent-models.json"
+	if *isOllama {
+		fileName = "agent-models-ollama.json"
+		client := &http.Client{
+			Timeout:       3 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
+		models, err = discoverOllamaModels(client, ollamaBaseURL)
+		if err != nil {
+			return fmt.Errorf("could not list models from %s; is Ollama running? %w", ollamaBaseURL, err)
+		}
+		if len(models) == 0 {
+			note = "No local generation models found. Install one with ollama pull <model>."
+		}
+	} else {
+		settings, err := loadSettings(filepath.Join(home, ".claude", "settings.json"))
+		if err != nil {
+			return err
+		}
+		environment := mergeEnvironment(processEnvironment(), settings.Env)
+		var discovered []string
+		discovered, note = discoverModels(environment, runAws, nil, anthropicBaseURL)
+		models = buildModelList(environment, settings, discovered)
 	}
-	environment := mergeEnvironment(processEnvironment(), settings.Env)
-	discovered, note := discoverModels(environment, runAws, nil, anthropicBaseURL)
-	models := buildModelList(environment, settings, discovered)
+	if *choicesPath == "" {
+		*choicesPath = filepath.Join(home, ".claude", fileName)
+	}
 	choices, err := loadChoices(*choicesPath)
 	if err != nil {
 		return err

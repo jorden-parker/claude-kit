@@ -48,6 +48,7 @@ viewer and `/project-notes audit` still read the ones you have:
 ```
 claude-kit agent-models           # pick a model per agent
 claude-kit agent-models -list     # print agents and models, then exit
+claude-kit agent-models -ollama   # pick from installed local Ollama models
 ```
 
 - It is a Go program, built on first run and again after it changes, so it needs Go: `brew install go`
@@ -94,7 +95,7 @@ claude-kit completion zsh|bash|fish            # print shell autocompletion scri
 claude-kit doctor                              # compare checkout and installed plugin versions
 claude-kit sync pi|qwen|opencode|crush|codex [plugin...]  # sync into another tool (pi also takes --local)
 claude-kit notes [section]                     # browse saved notes (see Notes viewer)
-claude-kit agent-models [-list]                # pick each subagent's model (see Agent models)
+claude-kit agent-models [-ollama] [-list]      # pick each subagent's model (see Agent models)
 claude-kit ledger [verify|analyze|...]         # the token ledger from the harness plugin
 ```
 

@@ -2,9 +2,26 @@ package main
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 )
+
+func TestOllamaPickerListsOnlyInstalledLocalModels(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/tags" || r.Header.Get("Authorization") != "" {
+			t.Errorf("unexpected discovery request: %s", r.URL.Path)
+		}
+		fmt.Fprint(w, `{"models":[{"name":"z:latest"},{"name":"a:q4"},{"name":"z:latest"},{"name":"remote:latest","remote_host":"https://ollama.com"},{"name":"remote2:latest","remote_model":"remote"},{"name":"gemma4:cloud"},{"name":"embeddings:latest","capabilities":["embedding"]}]}`)
+	}))
+	defer server.Close()
+	models, err := discoverOllamaModels(server.Client(), server.URL)
+	if err != nil || !reflect.DeepEqual(models, []string{"a:q4", "z:latest"}) {
+		t.Fatalf("got %v, %v", models, err)
+	}
+}
 
 func TestBuildModelListOrdersAndDeduplicates(t *testing.T) {
 	environment := map[string]string{

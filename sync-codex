@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="Usage: ./sync-codex [plugin...]
+usage="Usage: claude-kit sync-codex [plugin...]
 Installs this repo's plugins into Codex. T3 Code picks them up automatically when it uses the same Codex home. Run it again after changes.
 Without arguments it syncs every plugin under plugins/ and removes plugins that left the repo.
 CODEX_HOME overrides ~/.codex."
@@ -53,6 +53,7 @@ sync_plugin() {
   echo "$plugin_name: $(describe_install "$plugin_folder" "$staged_folder")"
 }
 
+select_plugin_folders "$@"
 require_commands codex jq rsync bun node
 mkdir -p "$staging_root"
 jq '{
@@ -69,4 +70,4 @@ if ! codex plugin marketplace list 2>/dev/null | grep -Fq "$marketplace_root"; t
   codex plugin marketplace add "$marketplace_root"
 fi
 
-sync_plugins "$@"
+sync_plugins

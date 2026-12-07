@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="Usage: ./sync-qwen [plugin...]
+usage="Usage: claude-kit sync-qwen [plugin...]
 Installs this repo's plugins into Qwen Code, replacing earlier syncs. Run it again after changes.
 Without arguments it syncs every plugin under plugins/. QWEN_HOME overrides ~/.qwen."
 
@@ -17,14 +17,15 @@ has_qwen_loadable_parts() {
 }
 
 remove_earlier_install() {
-  [ -d "$qwen_home/extensions/$1" ] && qwen extensions uninstall "$1" >/dev/null
-  return 0
+  if [ -d "$qwen_home/extensions/$1" ]; then
+    qwen extensions uninstall "$1" >/dev/null
+  fi
 }
 
 install_plugin() {
   local plugin_folder="$1" plugin_name="$2" staged_folder="$3"
   if ! stage_plugin qwen "$plugin_folder" "$staged_folder"; then return 1; fi
-  remove_earlier_install "$plugin_name"
+  remove_earlier_install "$plugin_name" || return
   qwen extensions install "$staged_folder" --consent >/dev/null
 }
 
@@ -40,7 +41,7 @@ sync_plugin() {
   fi
 
   if ! has_qwen_loadable_parts "$plugin_folder"; then
-    remove_earlier_install "$plugin_name"
+    remove_earlier_install "$plugin_name" || mark_failed "$plugin_name"
     return 0
   fi
 
@@ -60,6 +61,7 @@ sync_plugin() {
   fi
 }
 
+select_plugin_folders "$@"
 require_commands qwen jq rsync bun node
 trap 'rm -rf "$staging_root"' EXIT
-sync_plugins "$@"
+sync_plugins

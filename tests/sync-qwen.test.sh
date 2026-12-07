@@ -10,6 +10,10 @@ failures=0
 mkdir -p "$sandbox/bin" "$sandbox/qwen-home/extensions/verify" "$sandbox/qwen-home/extensions/adhd-style"
 cat > "$sandbox/bin/qwen" <<'FAKE'
 printf '%s\n' "$*" >> "$FAKE_QWEN_LOG"
+if [ "$2" = "uninstall" ] && [ "${FAIL_UNINSTALL:-}" = "$3" ]; then
+  echo 'uninstall failed' >&2
+  exit 1
+fi
 if [ "$2" = "install" ]; then
   staged_name="$(basename "$3")"
   [ -f "$3/hooks/hooks.json" ] && echo "$staged_name has-hooks-json" >> "$FAKE_QWEN_LOG"
@@ -69,5 +73,12 @@ expect "no plugin is reported as partial or skipped" output_lacks_partial_or_ski
 expect "output style is copied" test -f "$sandbox/qwen-home/output-styles/adhd.md"
 expect "output style is reported" output_has "harness: output style"
 expect "transcript-based gates are flagged" output_has "verify: installed"
+
+: > "$FAKE_QWEN_LOG"
+output="$(PATH="$sandbox/bin:$PATH" QWEN_HOME="$sandbox/qwen-home" FAIL_UNINSTALL=verify bash "$sync_script" verify 2>&1)"
+expect "a failed uninstall fails the sync" [ "$?" -eq 1 ]
+log="$(cat "$FAKE_QWEN_LOG")"
+expect "a failed uninstall is reported" output_has 'uninstall failed'
+expect "Qwen does not try to install over a failed uninstall" log_lacks 'extensions install'
 
 [ "$failures" -eq 0 ] || exit 1

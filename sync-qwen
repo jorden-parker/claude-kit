@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="Usage: claude-kit sync-qwen [plugin...]
+usage="Usage: claude-kit sync qwen [plugin...]
 Installs this repo's plugins into Qwen Code, replacing earlier syncs. Run it again after changes.
 Without arguments it syncs every plugin under plugins/. QWEN_HOME overrides ~/.qwen."
 

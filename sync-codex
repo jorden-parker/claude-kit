@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="Usage: claude-kit sync-codex [plugin...]
+usage="Usage: claude-kit sync codex [plugin...]
 Installs this repo's plugins into Codex. T3 Code picks them up automatically when it uses the same Codex home. Run it again after changes.
 Without arguments it syncs every plugin under plugins/ and removes plugins that left the repo.
 CODEX_HOME overrides ~/.codex."

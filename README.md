@@ -90,13 +90,9 @@ claude-kit update                              # set up this machine and update 
 claude-kit profile coding|ui|planning|notes    # pick the plugins for the project in the current folder
 claude-kit opusplan [options] [-- claude args] # launch or apply opusplan with spend caps; keep per-agent models
 claude-kit statusline                          # live cost/cap and context % statusLine command
-claude-kit completion zsh|bash                 # print shell autocompletion script (auto-installed by update)
+claude-kit completion zsh|bash|fish            # print shell autocompletion script (auto-installed by update)
 claude-kit doctor                              # compare checkout and installed plugin versions
-claude-kit sync-pi [--local] [plugin...]        # sync into pi for your user or the current project
-claude-kit sync-qwen [plugin...]               # sync into Qwen Code
-claude-kit sync-opencode [plugin...]           # sync into OpenCode
-claude-kit sync-crush [plugin...]              # sync into Crush
-claude-kit sync-codex [plugin...]              # sync into Codex
+claude-kit sync pi|qwen|opencode|crush|codex [plugin...]  # sync into another tool (pi also takes --local)
 claude-kit notes [section]                     # browse saved notes (see Notes viewer)
 claude-kit agent-models [-list]                # pick each subagent's model (see Agent models)
 claude-kit ledger [verify|analyze|...]         # the token ledger from the harness plugin
@@ -117,7 +113,7 @@ If you previously used `opusplan --apply` or `--apply-local`, remove the old `CL
 3. Updates the claude-kit marketplace
 4. Updates every installed claude-kit plugin in its own scope
 5. Installs `root-cause` for your user when harness is installed and root-cause is not, in any scope. A `diagnose` plugin, its first name, is replaced by it like any retired plugin. It does this once and records it in `~/.local/share/claude-kit/added-plugins` (`CLAUDE_KIT_STATE_DIR` picks another folder), so a plugin you uninstall afterwards stays uninstalled
-6. Runs the five `sync-*` commands above, each only when its tool (`qwen`, `pi`, `opencode`, `crush`, `codex`) is on the PATH. Each installs every compatible plugin for your user. The tools it did not find are named in one line, so a missing sync shows. A checkout that still has a `.pi/settings.json` from the old project-level setup is reported as a failure, with the folder to delete
+6. Syncs each host only when its tool (`qwen`, `pi`, `opencode`, `crush`, `codex`) is on the PATH. Each installs every compatible plugin for your user. The tools it did not find are named in one line, so a missing sync shows. A checkout that still has a `.pi/settings.json` from the old project-level setup is reported as a failure, with the folder to delete
 7. Links `claude-kit` into `~/.local/bin` (`CLAUDE_KIT_LINK_DIR` picks another folder); a real file already at that path is left alone. It removes the `claude-kit-update`, `claude-kit-doctor`, `claude-notes`, `claude-agent-models` and `claude-ledger` links from before the rename
 
 It needs `git`, `claude` and `jq` on the PATH, plus `rsync`, `bun` and `node` when it syncs another tool. A failed pull, update or sync does not stop the others; the run ends by naming each failure and exits 1. A sync prints its output only when it fails. Start a new Claude Code session afterwards to load the updated plugins.
@@ -166,16 +162,17 @@ claude plugin marketplace remove claude-kit
 
 ## Qwen Code and pi
 
-`claude-kit sync-qwen` installs the plugins into [Qwen Code](https://github.com/QwenLM/qwen-code)
-and `claude-kit sync-pi` into [pi](https://github.com/earendil-works/pi). Run one again after
-any change here. The sync commands work independently of `claude-kit update` and
-offer plugin names in Bash and Zsh completion. The standalone `./sync-*` scripts still work.
+`claude-kit sync qwen` installs the plugins into [Qwen Code](https://github.com/QwenLM/qwen-code)
+and `claude-kit sync pi` into [pi](https://github.com/earendil-works/pi). Run one again after
+any change here. Bash, Zsh and Fish complete the host after `claude-kit sync `, then
+plugin names and applicable options. `claude-kit update` installs completion for
+your shell. The old `claude-kit sync-*` aliases and standalone `./sync-*` scripts still work.
 
 ```
-claude-kit sync-qwen                 # every plugin
-claude-kit sync-qwen memory verify   # only these
-claude-kit sync-pi                   # every compatible plugin, for your user
-claude-kit sync-pi --local           # for the project in the current folder only
+claude-kit sync qwen                 # every plugin
+claude-kit sync qwen memory verify   # only these
+claude-kit sync pi                   # every compatible plugin, for your user
+claude-kit sync pi --local           # for the project in the current folder only
 ```
 
 Both need `jq`, `rsync`, `bun` and `node`, plus `qwen` or `pi`. `QWEN_HOME` overrides
@@ -271,22 +268,22 @@ hook gets Claude Code's stdin JSON (`session_id`, `cwd`, `hook_event_name`,
   not reproduced. Matching hooks run in parallel and every one runs, even after another
   blocks. When several replace a tool's output, the last replacement wins.
 
-`claude-kit sync-pi --local` builds the packages under `.pi/claude-kit/` of the current folder
+`claude-kit sync pi --local` builds the packages under `.pi/claude-kit/` of the current folder
 and lists them in its `.pi/settings.json`, so only that project gets them. Use it
 instead of the user-level sync, never with it: pi loads both copies of a plugin, the
 project's first, and then refuses the user's copy because its tools have the same
 names (`Tool "mcp__memory__run_handoff" conflicts with ...`). The project's copy,
 however old, is the one that runs. This repository no longer carries a
 `.pi/settings.json` for that reason; `claude-kit update` keeps the user-level packages
-current. Run `claude-kit sync-pi --local` again after changing a plugin. pi
+current. Run `claude-kit sync pi --local` again after changing a plugin. pi
 asks you to trust the project before it loads them.
 
 `qwen extensions link` does not work here: it wants a `qwen-extension.json` in the source folder.
 
 ### OpenCode
 
-`claude-kit sync-opencode` installs the plugins into [OpenCode](https://opencode.ai), for your
-user. `claude-kit sync-opencode memory verify` syncs only those. It needs `opencode`, `jq`, `rsync`,
+`claude-kit sync opencode` installs the plugins into [OpenCode](https://opencode.ai), for your
+user. `claude-kit sync opencode memory verify` syncs only those. It needs `opencode`, `jq`, `rsync`,
 `bun` and `node`. `OPENCODE_CONFIG_DIR` overrides `~/.config/opencode`.
 
 - **Skills, commands and agents** are copied to `skills/`, `commands/` and `agents/`
@@ -333,8 +330,8 @@ environment as in pi, described above.
 
 ### Crush
 
-`claude-kit sync-crush` installs the plugins into [Crush](https://github.com/charmbracelet/crush),
-for your user. `claude-kit sync-crush memory verify` syncs only those. It needs `crush`, `jq`,
+`claude-kit sync crush` installs the plugins into [Crush](https://github.com/charmbracelet/crush),
+for your user. `claude-kit sync crush memory verify` syncs only those. It needs `crush`, `jq`,
 `rsync`, `bun` and `node`. `CRUSH_GLOBAL_CONFIG` overrides `~/.config/crush`. The
 generated config was loaded with `crush` 0.96.1.
 
@@ -369,7 +366,7 @@ can run there in `portable-hooks/crush.json`, in the format of `hooks/hooks.json
 
 ### Codex
 
-`claude-kit sync-codex` installs the plugins into [Codex](https://github.com/openai/codex) as a
+`claude-kit sync codex` installs the plugins into [Codex](https://github.com/openai/codex) as a
 local marketplace under `~/.codex/claude-kit/`, then adds each one with
 `codex plugin add <plugin>@claude-kit`. T3 Code picks them up when it uses the same
 Codex home. It needs `codex`, `jq`, `rsync`, `bun` and `node`. `CODEX_HOME` overrides

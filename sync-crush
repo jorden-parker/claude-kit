@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="Usage: claude-kit sync-crush [plugin...]
+usage="Usage: claude-kit sync crush [plugin...]
 Installs this repo's plugins into Crush: skills, commands, an MCP server for each register.ts plugin's tools, the PreToolUse hooks named in portable-hooks/crush.json, and rules and output styles as context files. Run it again after changes.
 Without arguments it syncs every plugin under plugins/ and removes plugins that left the repo.
 CRUSH_GLOBAL_CONFIG overrides ~/.config/crush."

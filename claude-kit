@@ -6,16 +6,15 @@ usage="Usage: claude-kit <command>
   profile coding|ui|planning|notes    turn plugins on or off for the project in the current folder (aliases: code, web)
   opusplan [options] [-- claude args] launch Claude Code with opusplan, or --apply/--apply-local defaults
   statusline                          render the harness cost/context statusLine from stdin JSON
-  completion zsh|bash                 print shell autocompletion script (auto-installed by update)
+  completion zsh|bash|fish            print shell autocompletion script (auto-installed by update)
   doctor                              compare each plugin's checkout version with the installed one
-  sync-pi [--local] [plugin...]        sync plugins into pi (user or current project)
-  sync-qwen [plugin...]               sync plugins into Qwen Code
-  sync-opencode [plugin...]           sync plugins into OpenCode
-  sync-crush [plugin...]              sync plugins into Crush
-  sync-codex [plugin...]              sync plugins into Codex
+  sync <host> [options] [plugin...]   sync plugins into pi, qwen, opencode, crush or codex
   notes [section]                     open the saved notes in the browser
   agent-models [-list]                pick the model each of this repo's subagents runs on
   ledger [report options]             show the token ledger; ledger verify, analyze, diagnose and rescan too"
+
+sync_usage="Usage: claude-kit sync <pi|qwen|opencode|crush|codex> [options] [plugin...]
+Omit plugin names to sync every compatible plugin. Only pi accepts --local."
 
 RETIRED_PLUGINS=(
   ledger-tune:harness guards:harness token-ledger:harness adhd-style:harness
@@ -42,7 +41,7 @@ sync_directory="${CLAUDE_KIT_SYNC_DIR:-$repository_root}"
 link_directory="${CLAUDE_KIT_LINK_DIR:-$HOME/.local/bin}"
 failed_steps=()
 
-emit_sync_plugin_candidates() {
+sync_plugin_candidates() {
   local manifest plugin plugins=""
   for manifest in "$repository_root"/plugins/*/.claude-plugin/plugin.json; do
     [ -f "$manifest" ] || continue
@@ -51,7 +50,11 @@ emit_sync_plugin_candidates() {
     case "$plugin" in -*|*[!a-z0-9-]*) continue ;; esac
     plugins="${plugins:+$plugins }$plugin"
   done
-  printf '_claude_kit_sync_plugins() { printf "%%s" %q; }\n' "$plugins"
+  printf '%s' "$plugins"
+}
+
+emit_sync_plugin_candidates() {
+  printf '_claude_kit_sync_plugins() { printf "%%s" %q; }\n' "$(sync_plugin_candidates)"
 }
 
 emit_zsh_completion() {
@@ -64,13 +67,9 @@ _claude_kit() {
     'profile:turn plugins on or off for the current project'
     'opusplan:launch or apply opusplan with spend caps'
     'statusline:render the harness cost and context statusLine'
-    'completion:print shell autocompletion script (zsh or bash)'
+    'completion:print shell autocompletion script (zsh, bash or fish)'
     'doctor:compare checkout and installed plugin versions'
-    'sync-pi:sync plugins into pi (user or current project)'
-    'sync-qwen:sync plugins into Qwen Code'
-    'sync-opencode:sync plugins into OpenCode'
-    'sync-crush:sync plugins into Crush'
-    'sync-codex:sync plugins into Codex'
+    'sync:sync plugins into another coding agent'
     'notes:open saved notes in the browser'
     'agent-models:pick the model each subagent runs on'
     'ledger:show or analyze the token ledger'
@@ -83,6 +82,17 @@ _claude_kit() {
   local cmd=$words[2]
   words=("${words[@]:1}")
   (( CURRENT-- ))
+  if [[ $cmd == sync ]]; then
+    if (( CURRENT == 2 )); then
+      local -a hosts
+      hosts=('pi:Pi (user or current project)' 'qwen:Qwen Code' 'opencode:OpenCode' 'crush:Crush' 'codex:Codex')
+      _describe -t hosts 'sync host' hosts
+      return
+    fi
+    cmd=sync-$words[2]
+    words=("${words[@]:1}")
+    (( CURRENT-- ))
+  fi
   case $cmd in
     profile)
       _arguments '1:profile:(coding ui planning notes code web)'
@@ -102,7 +112,7 @@ _claude_kit() {
         '--help[Show help]'
       ;;
     completion)
-      _arguments '1:shell:(zsh bash)'
+      _arguments '1:shell:(zsh bash fish)'
       ;;
     sync-pi|sync-qwen|sync-opencode|sync-crush|sync-codex)
       local plugins=$(_claude_kit_sync_plugins)
@@ -149,20 +159,29 @@ _claude_kit_complete() {
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
   if [[ $COMP_CWORD -eq 1 ]]; then
-    COMPREPLY=( $(compgen -W "update profile opusplan statusline completion doctor sync-pi sync-qwen sync-opencode sync-crush sync-codex notes agent-models ledger help" -- "$cur") )
+    COMPREPLY=( $(compgen -W "update profile opusplan statusline completion doctor sync notes agent-models ledger help" -- "$cur") )
     return 0
   fi
   case "$prev" in
     --effort) COMPREPLY=( $(compgen -W "low medium high xhigh max" -- "$cur") ); return 0 ;;
   esac
   cmd="${COMP_WORDS[1]}"
+  local first_argument=2
+  if [[ $cmd == sync ]]; then
+    if [[ $COMP_CWORD -eq 2 ]]; then
+      COMPREPLY=( $(compgen -W "pi qwen opencode crush codex" -- "$cur") )
+      return 0
+    fi
+    cmd="sync-${COMP_WORDS[2]}"
+    first_argument=3
+  fi
   case "$cmd" in
     profile) COMPREPLY=( $(compgen -W "coding ui planning notes code web" -- "$cur") ); return 0 ;;
     opusplan) COMPREPLY=( $(compgen -W "--effort --budget --no-mcp --dry-run --apply --apply-local --statusline --deny-reads --force --help" -- "$cur") ); return 0 ;;
-    completion) COMPREPLY=( $(compgen -W "zsh bash" -- "$cur") ); return 0 ;;
+    completion) COMPREPLY=( $(compgen -W "zsh bash fish" -- "$cur") ); return 0 ;;
     sync-pi|sync-qwen|sync-opencode|sync-crush|sync-codex)
       local options=""
-      if [[ $COMP_CWORD -eq 2 ]]; then
+      if [[ $COMP_CWORD -eq $first_argument ]]; then
         options="-h --help"
         if [[ $cmd == sync-pi ]]; then options="$options --local"; fi
       fi
@@ -177,22 +196,68 @@ complete -F _claude_kit_complete claude-kit
 EOF
 }
 
+emit_fish_completion() {
+  cat <<'EOF'
+function __claude_kit_at
+    set -l words (commandline -opc)
+    set -e words[1]
+    test (count $words) -eq (count $argv); or return 1
+    test (count $argv) -gt 0; or return 0
+    for i in (seq (count $argv))
+        test "$words[$i]" = "$argv[$i]"; or return 1
+    end
+end
+
+function __claude_kit_sync_host
+    set -l words (commandline -opc)
+    if test "$words[2]" = sync
+        contains -- "$words[3]" pi qwen opencode crush codex
+    else
+        contains -- "$words[2]" sync-pi sync-qwen sync-opencode sync-crush sync-codex
+    end
+end
+
+complete -c claude-kit -f
+complete -c claude-kit -n '__claude_kit_at' -a 'update profile opusplan statusline completion doctor notes agent-models ledger help'
+complete -c claude-kit -n '__claude_kit_at' -a sync -d 'Sync plugins into another coding agent'
+complete -c claude-kit -n '__claude_kit_at profile' -a 'coding ui planning notes code web'
+complete -c claude-kit -n '__claude_kit_at completion' -a 'zsh bash fish'
+complete -c claude-kit -n '__claude_kit_at notes' -a 'handoffs project-notes small-plans brainstorm'
+complete -c claude-kit -n '__claude_kit_at ledger' -a 'verify analyze diagnose rescan'
+complete -c claude-kit -n '__claude_kit_at sync' -a pi -d 'Pi (user or current project)'
+complete -c claude-kit -n '__claude_kit_at sync' -a qwen -d 'Qwen Code'
+complete -c claude-kit -n '__claude_kit_at sync' -a opencode -d 'OpenCode'
+complete -c claude-kit -n '__claude_kit_at sync' -a crush -d 'Crush'
+complete -c claude-kit -n '__claude_kit_at sync' -a codex -d 'Codex'
+complete -c claude-kit -n '__claude_kit_at sync pi; or __claude_kit_at sync-pi' -l local -d 'Install into the current project'
+complete -c claude-kit -n '__claude_kit_at sync; or __claude_kit_sync_host' -s h -l help -d 'Show help'
+EOF
+  printf "complete -c claude-kit -n '__claude_kit_sync_host' -a '%s' -d 'Plugin'\n" "$(sync_plugin_candidates)"
+}
+
 run_completion() {
   case "${1:-}" in
     zsh) emit_zsh_completion ;;
     bash) emit_bash_completion ;;
-    *) fail "Usage: claude-kit completion zsh|bash" ;;
+    fish) emit_fish_completion ;;
+    *) fail "Usage: claude-kit completion zsh|bash|fish" ;;
   esac
 }
 
 install_completions() {
   local completion_directory="${CLAUDE_KIT_COMPLETION_DIR:-$state_directory/completions}"
-  mkdir -p "$completion_directory"
-  emit_zsh_completion > "$completion_directory/claude-kit.zsh"
-  emit_bash_completion > "$completion_directory/claude-kit.bash"
+  mkdir -p "$completion_directory" || return
+  emit_zsh_completion > "$completion_directory/claude-kit.zsh" || return
+  emit_bash_completion > "$completion_directory/claude-kit.bash" || return
 
   local shell_name rc_file completion_file
   shell_name="$(basename "${CLAUDE_KIT_SHELL:-${SHELL:-zsh}}")"
+  # Fish autoloads completion files, even when its session inherits another login shell.
+  if [ "$shell_name" = fish ] || command -v fish >/dev/null; then
+    local fish_completion_directory="${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions"
+    mkdir -p "$fish_completion_directory" || return
+    emit_fish_completion > "$fish_completion_directory/claude-kit.fish" || return
+  fi
   case "$shell_name" in
     zsh)
       rc_file="${CLAUDE_KIT_RC_FILE-$HOME/.zshrc}"
@@ -217,6 +282,14 @@ install_completions() {
 }
 
 case "${1:-}" in
+  sync)
+    shift
+    case "${1:-}" in
+      pi|qwen|opencode|crush|codex) host="$1"; shift; exec "$sync_directory/sync-$host" "$@" ;;
+      -h|--help|help) printf '%s\n' "$sync_usage"; exit 0 ;;
+      *) printf '%s\n' "$sync_usage" >&2; exit 2 ;;
+    esac
+    ;;
   sync-pi|sync-qwen|sync-opencode|sync-crush|sync-codex)
     sync_command="$1"; shift; exec "$sync_directory/$sync_command" "$@" ;;
   notes) shift; exec "$repository_root/notes-viewer/claude-notes" "$@" ;;

@@ -10,9 +10,12 @@ import {
 import { deny, type HookEvent, type HookResult } from "./types.ts";
 
 export const DEFAULT_DELEGATION_MODEL = "haiku";
+export const DEFAULT_DELEGATION_POLICY = "balanced";
 const LOOKUP_BUDGET = 20_000;
 const WARNING_LINE = 10_000;
 const SMALL_EDIT_LIMIT = 1_000;
+const CUMULATIVE_EDIT_LIMIT = 2_000;
+const MAX_MAIN_EDIT_FILES = 1;
 const SCOUT_PROMPT_LIMIT = 1_500;
 const SCOUT_AGENT = "harness:context-scout";
 const WORKER_AGENT = "harness:worker";
@@ -28,6 +31,17 @@ const LOOKUP_COMMAND = new RegExp(
 );
 const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n[ \t]*\2\b/g;
 
+export type DelegationPolicy = "balanced" | "strict" | "advisory";
+
+export function resolveDelegationPolicy(): DelegationPolicy {
+  const configured = (process.env.GUARDS_DELEGATE_POLICY ?? "").toLowerCase();
+  if (configured === "strict") return "strict";
+  if (configured === "selective" || configured === "advisory") {
+    return "advisory";
+  }
+  return DEFAULT_DELEGATION_POLICY;
+}
+
 export function resolveDelegationModel(): string {
   return process.env.GUARDS_DELEGATE_MODEL || DEFAULT_DELEGATION_MODEL;
 }
@@ -37,7 +51,12 @@ type TranscriptLine = {
   message?: { content?: unknown };
 };
 
-type Tally = { spent: number; lookupIds: Set<string> };
+type Tally = {
+  spent: number;
+  lookupIds: Set<string>;
+  editedFiles: Set<string>;
+  editedChars: number;
+};
 
 function isLookup(
   toolName: string | undefined,
@@ -111,27 +130,70 @@ function changedCharacters(edit: any): number {
   return oldString.length + newString.length;
 }
 
-function isSmallEdit(event: HookEvent): boolean {
-  const input = event.tool_input ?? {};
-  const edits = event.tool_name === "MultiEdit" ? input.edits : [input];
-  if (!Array.isArray(edits) || edits.length === 0) return false;
-  const total = edits.reduce((sum, edit) => sum + changedCharacters(edit), 0);
-  return total <= SMALL_EDIT_LIMIT;
+function editSizeOf(
+  toolName: string | undefined,
+  input: Record<string, any>
+): number {
+  if (toolName === "Write") {
+    return typeof input.content === "string" ? input.content.length : Infinity;
+  }
+  if (toolName === "NotebookEdit") return Infinity;
+  const edits = toolName === "MultiEdit" ? input.edits : [input];
+  if (!Array.isArray(edits) || edits.length === 0) return Infinity;
+  return edits.reduce((sum, edit) => sum + changedCharacters(edit), 0);
 }
 
-function isProjectEdit(event: HookEvent): boolean {
-  if (!EDIT_TOOLS.includes(event.tool_name ?? "")) return false;
-  if (isSmallEdit(event)) return false;
-  const input = event.tool_input ?? {};
-  const filePath = String(input.file_path ?? input.notebook_path ?? "");
-  return !orchestrationFolders().some((folder) =>
+function targetEditPath(input: Record<string, any> | undefined): string {
+  return String(input?.file_path ?? input?.notebook_path ?? "");
+}
+
+function isOrchestrationPath(filePath: string): boolean {
+  return orchestrationFolders().some((folder) =>
     filePath.startsWith(`${folder}/`)
   );
 }
 
-function editReason(event: HookEvent): string {
+function isProjectEditCall(
+  toolName: string | undefined,
+  input: Record<string, any> | undefined
+): boolean {
+  if (!EDIT_TOOLS.includes(toolName ?? "")) return false;
+  const filePath = targetEditPath(input);
+  return !isOrchestrationPath(filePath);
+}
+
+function editViolationReason(
+  event: HookEvent,
+  policy: DelegationPolicy,
+  tally: Tally
+): string | null {
+  if (!isProjectEditCall(event.tool_name, event.tool_input)) return null;
+  const input = event.tool_input ?? {};
+  const filePath = targetEditPath(input);
+  const size = editSizeOf(event.tool_name, input);
   const limit = SMALL_EDIT_LIMIT.toLocaleString("en-US");
-  return `The main session makes only one Edit or MultiEdit of up to ${limit} changed characters (old and new strings together) to a project file. Send edits over ${limit} changed characters, and every Write, to ${WORKER_AGENT} through the Agent tool: the files, the exact change and the check to run. Blocked: ${event.tool_name} of ${event.tool_input?.file_path ?? event.tool_input?.notebook_path}.`;
+
+  if (policy === "strict") {
+    if (event.tool_name === "Write" || size > SMALL_EDIT_LIMIT) {
+      return `The main session makes only one Edit or MultiEdit of up to ${limit} changed characters (old and new strings together) to a project file. Send edits over ${limit} changed characters, and every Write, to ${WORKER_AGENT} through the Agent tool: the files, the exact change and the check to run. Blocked: ${event.tool_name} of ${filePath}.`;
+    }
+  } else if (size > SMALL_EDIT_LIMIT) {
+    return `The main session only makes small single-file tweaks (up to ${limit} changed characters). Delegate larger edits and new file writes to ${WORKER_AGENT} through the Agent tool: the files, the exact change and the check to run. Blocked: ${event.tool_name} of ${filePath}.`;
+  }
+
+  const nextFiles = new Set(tally.editedFiles);
+  if (filePath) nextFiles.add(filePath);
+  if (nextFiles.size > MAX_MAIN_EDIT_FILES) {
+    return `The main session already edited ${tally.editedFiles.size} project file(s) without delegating. Spawn ${WORKER_AGENT} through the Agent tool for multi-file changes with the remaining files, exact change and check to run. Blocked: ${event.tool_name} of ${filePath}.`;
+  }
+
+  const projectedChars = tally.editedChars + (Number.isFinite(size) ? size : 0);
+  if (tally.editedChars > 0 && projectedChars > CUMULATIVE_EDIT_LIMIT) {
+    const cumulativeLimit = CUMULATIVE_EDIT_LIMIT.toLocaleString("en-US");
+    return `Main-session edits reached ${projectedChars.toLocaleString("en-US")} cumulative changed characters (limit ${cumulativeLimit}) since the last worker delegation. Spawn ${WORKER_AGENT} through the Agent tool for the remaining edits and checks. Blocked: ${event.tool_name} of ${filePath}.`;
+  }
+
+  return null;
 }
 
 function budgetReason(spent: number): string {
@@ -160,6 +222,8 @@ function parseLine(line: string): TranscriptLine | undefined {
 function resetTally(tally: Tally): void {
   tally.spent = 0;
   tally.lookupIds.clear();
+  tally.editedFiles.clear();
+  tally.editedChars = 0;
 }
 
 function resultSize(content: unknown): number {
@@ -187,6 +251,11 @@ function applyToolUse(tally: Tally, block: any): void {
     resetTally(tally);
   } else if (isLookup(block.name, block.input)) {
     tally.lookupIds.add(block.id);
+  } else if (isProjectEditCall(block.name, block.input)) {
+    const filePath = targetEditPath(block.input);
+    if (filePath) tally.editedFiles.add(filePath);
+    const size = editSizeOf(block.name, block.input ?? {});
+    if (Number.isFinite(size)) tally.editedChars += size;
   }
 }
 
@@ -208,21 +277,28 @@ function applyLine(tally: Tally, line: TranscriptLine): void {
   }
 }
 
-function lookupCharacters(transcript: string): number {
-  const tally: Tally = { spent: 0, lookupIds: new Set() };
+function tallyTranscript(transcript: string): Tally {
+  const tally: Tally = {
+    spent: 0,
+    lookupIds: new Set(),
+    editedFiles: new Set(),
+    editedChars: 0,
+  };
   for (const text of transcript.split("\n")) {
     const line = text.includes(TOOL_BLOCK_MARK) ? parseLine(text) : undefined;
     if (line && line.isSidechain !== true) applyLine(tally, line);
   }
-  return tally.spent;
+  return tally;
 }
 
 function needsTranscript(event: HookEvent): boolean {
+  const policy = resolveDelegationPolicy();
   return (
-    process.env.GUARDS_DELEGATE_POLICY === "strict" &&
+    policy !== "advisory" &&
     !isExempt(event) &&
     !isAgentCall(event) &&
-    isLookup(event.tool_name, event.tool_input)
+    (isLookup(event.tool_name, event.tool_input) ||
+      isProjectEditCall(event.tool_name, event.tool_input))
   );
 }
 
@@ -231,16 +307,17 @@ export function decideDelegation(
   transcript: string
 ): HookResult {
   if (isExempt(event)) return null;
-  if (process.env.GUARDS_DELEGATE_POLICY === "strict" && isProjectEdit(event))
-    return deny(editReason(event));
   if (isAgentCall(event)) return delegationProblem(event);
+  const policy = resolveDelegationPolicy();
+  if (policy === "advisory") return null;
+
+  const tally = tallyTranscript(transcript);
+  const editProblem = editViolationReason(event, policy, tally);
+  if (editProblem) return deny(editProblem);
+
   if (!isLookup(event.tool_name, event.tool_input)) return null;
-  const spent = lookupCharacters(transcript);
-  if (process.env.GUARDS_DELEGATE_POLICY === "strict") {
-    if (spent >= LOOKUP_BUDGET) return deny(budgetReason(spent));
-    return spent >= WARNING_LINE ? budgetWarning(spent) : null;
-  }
-  return null;
+  if (tally.spent >= LOOKUP_BUDGET) return deny(budgetReason(tally.spent));
+  return tally.spent >= WARNING_LINE ? budgetWarning(tally.spent) : null;
 }
 
 export function decideDelegationFromTranscript(

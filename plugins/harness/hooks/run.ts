@@ -13,10 +13,20 @@ import { decide as bypassGuard } from "./bypass-guard.ts";
 import { decideCiStatus as ciStatus } from "./ci-status.ts";
 import { decide as commitGuard } from "./commit-guard.ts";
 import { decide as commitMessageGuard } from "./commit-message-guard.ts";
+import {
+  decideCostGuardFailure as costGuardFailure,
+  decideCostGuardPost as costGuardPost,
+  decideCostGuardPre as costGuardPre,
+} from "./cost-guard.ts";
 import { decideDelegationFromTranscript as delegateGuard } from "./delegate-guard.ts";
 import { decide as delegationRules } from "./delegation-rules.ts";
 import { decide as bashTrim, pruneSavedOutputs } from "./bash-trim.ts";
 import { decide as handbackTrim } from "./handback-trim.ts";
+import {
+  decideReadDedupPost as readDedupPost,
+  decideReadDedupPre as readDedupPre,
+  decideReadDedupPreCompact as readDedupPreCompact,
+} from "./read-dedup.ts";
 import { decide as readGuard } from "./read-guard.ts";
 import { decide as reviewerGuard } from "./reviewer-guard.ts";
 import { decideFromTranscript as selfCheck } from "./self-check.ts";
@@ -33,9 +43,15 @@ const HOOKS: Record<string, (event: HookEvent) => HookResult> = {
   "ci-status": ciStatus,
   "commit-guard": commitGuard,
   "commit-message-guard": commitMessageGuard,
+  "cost-guard-failure": costGuardFailure,
+  "cost-guard-post": costGuardPost,
+  "cost-guard-pre": costGuardPre,
   "delegate-guard": delegateGuard,
   "delegation-rules": delegationRules,
   "handback-trim": handbackTrim,
+  "read-dedup-post": readDedupPost,
+  "read-dedup-pre": readDedupPre,
+  "read-dedup-precompact": readDedupPreCompact,
   "read-guard": readGuard,
   "reviewer-guard": reviewerGuard,
   "self-check": selfCheck,
@@ -53,17 +69,19 @@ export function logLine(
   now: Date
 ): string | null {
   if (!result) return null;
-  const specific = (
-    result.output as { hookSpecificOutput?: Record<string, string> } | undefined
-  )?.hookSpecificOutput;
+  const output = result.output as SpecificOutput | undefined;
+  const specific = output?.hookSpecificOutput as
+    Record<string, string> | undefined;
   return JSON.stringify({
     time: now.toISOString(),
     hook,
     event: event.hook_event_name,
     tool: event.tool_name,
     session: event.session_id,
-    decision: specific?.permissionDecision,
-    reason: specific?.permissionDecisionReason,
+    decision:
+      specific?.permissionDecision ??
+      (output?.continue === false ? "stop" : undefined),
+    reason: specific?.permissionDecisionReason ?? output?.stopReason,
     context: specific?.additionalContext,
     exitCode: result.exitCode,
     stderr: result.stderr,
@@ -125,6 +143,8 @@ function emitResult(result: HookResult): number {
 type SpecificOutput = {
   hookSpecificOutput?: Record<string, unknown>;
   decision?: string;
+  continue?: boolean;
+  stopReason?: string;
 };
 
 function isBlocking(result: HookResult): boolean {
@@ -134,7 +154,8 @@ function isBlocking(result: HookResult): boolean {
     (result?.exitCode ?? 0) !== 0 ||
     decision === "deny" ||
     decision === "ask" ||
-    output?.decision === "block"
+    output?.decision === "block" ||
+    output?.continue === false
   );
 }
 
@@ -197,11 +218,20 @@ export async function runHook(names: string): Promise<number> {
   }
   const event = await readEvent();
   if (!event) return 0;
+  let currentEvent: HookEvent = event;
   const results: HookResult[] = [];
   for (const name of hookNames) {
-    const result = runOne(name, event);
+    const result = runOne(name, currentEvent);
     results.push(result);
     if (isBlocking(result)) break;
+    const updatedInput = (result?.output as SpecificOutput | undefined)
+      ?.hookSpecificOutput?.updatedInput;
+    if (updatedInput && typeof updatedInput === "object") {
+      currentEvent = {
+        ...currentEvent,
+        tool_input: updatedInput as Record<string, any>,
+      };
+    }
   }
   const combined = combineResults(results);
   saveOutputs(combined?.savedOutputs);

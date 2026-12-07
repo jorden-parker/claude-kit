@@ -24,6 +24,14 @@
     ],
     "PreToolUse": [
       {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" cost-guard-pre"
+          }
+        ]
+      },
+      {
         "matcher": "Bash",
         "hooks": [
           {
@@ -34,11 +42,11 @@
         ]
       },
       {
-        "matcher": "Edit|Write|NotebookEdit|mcp__harness__request_hook_bypass",
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|mcp__harness__request_hook_bypass",
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" bypass-guard"
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" bypass-guard,delegate-guard"
           }
         ]
       },
@@ -47,7 +55,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" read-guard,delegate-guard"
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" read-guard,read-dedup-pre,delegate-guard"
           }
         ]
       },
@@ -77,6 +85,34 @@
           {
             "type": "command",
             "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" bash-trim"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" read-dedup-post,cost-guard-post"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" cost-guard-failure"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/run.ts\" read-dedup-precompact"
           }
         ]
       }

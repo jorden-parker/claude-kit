@@ -9,7 +9,7 @@ install any of them on its own. Sync scripts install the same plugins into
 
 | Plugin                                        | What it does                                                                          |
 | --------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [harness](plugins/harness/)                   | Cost-efficient core: defers noisy built-in tools, hides blocked agents, bounds reads (300 lines) and Bash/MCP/handback outputs, adds concise ADHD output style, guards commits, and records per-session token cost via `claude-kit ledger`. |
+| [harness](plugins/harness/)                   | Cost-efficient core: defers noisy built-in tools, hides blocked agents, bounds (300 lines) and deduplicates reads, trims Bash/MCP/handback outputs, enforces session/daily USD caps and retry circuit breakers, adds live `statusLine` and concise ADHD output style, guards commits, and records per-session token cost via `claude-kit ledger`. |
 | [verify](plugins/verify/)                     | Unified coding guardrails: pre-edit comment, naming, and TDD checks, shared Bash verification cache, fallow commit/push gate, and bounded finish checks. |
 | [memory](plugins/memory/)                     | Session continuity and notes: `/handoff` (Haiku-first recaps), `/project-note` and `/project-notes` (categorised notes and zero-token folder audits), and `/tidy-notes` (zero-token note formatting). |
 | [planner](plugins/planner/)                   | `/small-plans`: splits work into small self-contained plans built by Haiku workers and reviewed by Sonnet. |
@@ -88,6 +88,8 @@ claude-kit notes small-plans      # opens on one section: handoffs, project-note
 ```
 claude-kit update                              # set up this machine and update everything
 claude-kit profile coding|ui|planning|notes    # pick the plugins for the project in the current folder
+claude-kit opusplan [options] [-- claude args] # launch or apply opusplan + Haiku subagents + statusLine + spend caps
+claude-kit statusline                          # live cost/cap and context % statusLine command
 claude-kit doctor                              # compare checkout and installed plugin versions
 claude-kit notes [section]                     # browse saved notes (see Notes viewer)
 claude-kit agent-models [-list]                # pick each subagent's model (see Agent models)

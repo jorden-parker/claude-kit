@@ -50,6 +50,9 @@ export const blockingReasonOf = (outcome: HookOutcome): string | undefined => {
   if (outcome.exitCode === 2) {
     return outcome.stderr.trim() || `Blocked by ${outcome.command}.`;
   }
+  if (output?.continue === false) {
+    return output.stopReason ?? `Stopped by ${outcome.command}.`;
+  }
   if (output?.decision === "block") {
     return output.reason ?? `Blocked by ${outcome.command}.`;
   }
@@ -78,8 +81,8 @@ export const additionalContextsOf = (
 };
 
 export const replacementTextOf = (outcome: HookOutcome): string | undefined => {
-  const updatedToolOutput =
-    parseJsonObject(outcome.stdout)?.hookSpecificOutput?.updatedToolOutput;
+  const updatedToolOutput = parseJsonObject(outcome.stdout)?.hookSpecificOutput
+    ?.updatedToolOutput;
   if (typeof updatedToolOutput === "string") return updatedToolOutput;
   if (updatedToolOutput && typeof updatedToolOutput === "object") {
     return [updatedToolOutput.stdout, updatedToolOutput.stderr]
@@ -107,15 +110,19 @@ const runCommandHook = (
   input: Record<string, unknown>
 ) =>
   new Promise<HookOutcome>((resolveOutcome) => {
-    const child = spawn("bash", ["-c", command.replaceAll(PLUGIN_ROOT_PLACEHOLDER, pluginRoot)], {
-      cwd: workingDirectory,
-      env: {
-        ...process.env,
-        CLAUDE_PLUGIN_ROOT: pluginRoot,
-        CLAUDE_PROJECT_DIR: workingDirectory,
-        CLAUDE_KIT_HOOK_BRIDGE: "1",
-      },
-    });
+    const child = spawn(
+      "bash",
+      ["-c", command.replaceAll(PLUGIN_ROOT_PLACEHOLDER, pluginRoot)],
+      {
+        cwd: workingDirectory,
+        env: {
+          ...process.env,
+          CLAUDE_PLUGIN_ROOT: pluginRoot,
+          CLAUDE_PROJECT_DIR: workingDirectory,
+          CLAUDE_KIT_HOOK_BRIDGE: "1",
+        },
+      }
+    );
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => {
@@ -178,7 +185,8 @@ export const composePostToolContent = (
     ...definedValues(outcomes.map(blockingReasonOf)),
     ...pendingContexts,
   ];
-  if (replacement === undefined && additionalTexts.length === 0) return undefined;
+  if (replacement === undefined && additionalTexts.length === 0)
+    return undefined;
   return [
     ...(replacement === undefined
       ? baseContent
@@ -219,7 +227,10 @@ export const runEventHooks = async ({
   }
 };
 
-export const composeUserTranscriptLine = (messageId: string, content: unknown) =>
+export const composeUserTranscriptLine = (
+  messageId: string,
+  content: unknown
+) =>
   JSON.stringify({
     type: "user",
     uuid: messageId,

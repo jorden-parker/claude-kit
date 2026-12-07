@@ -9,6 +9,7 @@ const contextOf = (result: ReturnType<typeof decide>) =>
 
 afterEach(() => {
   delete process.env.GUARDS_DELEGATE_GUARD;
+  delete process.env.GUARDS_DELEGATE_POLICY;
   delete process.env.ANTHROPIC_BASE_URL;
 });
 
@@ -19,9 +20,16 @@ test("adds the delegation rules as session context", () => {
   });
   expect(contextOf(result)).toContain("harness:context-scout");
   expect(contextOf(result)).toContain("harness:worker");
-  expect(contextOf(result)).toContain("Handle a bounded task directly");
+  expect(contextOf(result)).toContain("small single-file tweak (<=1,000");
   expect(contextOf(result)).toContain("Resume the same worker");
   expect(contextOf(result)).toContain("bin/compact-run <command>");
+});
+
+test("uses advisory wording when GUARDS_DELEGATE_POLICY is selective", () => {
+  process.env.GUARDS_DELEGATE_POLICY = "selective";
+  expect(contextOf(decide(sessionStart))).toContain(
+    "Handle a bounded task directly"
+  );
 });
 
 test("states the rules the reply and commit message guards enforce, so a first attempt passes them", () => {

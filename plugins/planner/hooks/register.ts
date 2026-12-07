@@ -146,7 +146,6 @@ const RENAME_TOOL_NAME = "rename_small_plan_set";
 const QUALIFIED_RENAME_TOOL_NAME = `mcp__planner__${RENAME_TOOL_NAME}`;
 const UPDATE_TOOL_NAME = "update_small_plan";
 const QUALIFIED_UPDATE_TOOL_NAME = `mcp__planner__${UPDATE_TOOL_NAME}`;
-const SHOWN_SET_COUNT = 5;
 const MAX_GUARD_ROUNDS = 3;
 const COMMAND_TIMEOUT_MS = 600_000;
 const FAILURE_TAIL_LINES = 5;
@@ -248,10 +247,13 @@ const LIST_TOOL_SCHEMA = {
   properties: {
     set: {
       type: "string",
-      description:
-        "Text the set name holds. Leave it out for the five newest sets.",
+      description: "Text the set name holds. Leave it out to list every set.",
     },
-    project: PROJECT_PROPERTY,
+    project: {
+      type: "string",
+      description:
+        "Limit the search to this project or topic folder name, or an absolute path to its repository. Leave it out to search all projects, regardless of the working directory.",
+    },
   },
   required: [],
 };
@@ -397,12 +399,16 @@ const resolveRequestedProjectFolder = async (
   return `${await resolvePlansRoot(engine)}/${projectName}`;
 };
 
-const describeProjectFolders = async (engine: EngineInterface) => {
-  const folderNames = (
-    await engine.fs.list(await resolvePlansRoot(engine)).catch(() => [])
-  )
+const listProjectNames = async (engine: EngineInterface, plansRoot: string) =>
+  (await engine.fs.list(plansRoot).catch(() => []))
     .filter((entry) => entry.kind === "dir")
     .map((entry) => entry.name);
+
+const describeProjectFolders = async (engine: EngineInterface) => {
+  const folderNames = await listProjectNames(
+    engine,
+    await resolvePlansRoot(engine)
+  );
   return `${folderNames.length > 0 ? `Folders that exist: ${folderNames.join(", ")}.` : "No folder exists yet."} The working directory's repository is filed as ${await resolveProjectName(engine)}.`;
 };
 
@@ -833,8 +839,16 @@ const readSetPlans = async (engine: EngineInterface, setFolder: string) => {
   return { planNames, planTexts };
 };
 
-const writeSetIndex = async (engine: EngineInterface, setFolder: string) => {
+const readPlanTable = async (engine: EngineInterface, setFolder: string) => {
   const { planNames, planTexts } = await readSetPlans(engine, setFolder);
+  return [
+    "| Order | Plan | Kind | Status | Depends on |",
+    "| --- | --- | --- | --- | --- |",
+    ...planNames.map((name, i) => composeIndexRow(name, planTexts[i] ?? "")),
+  ].join("\n");
+};
+
+const writeSetIndex = async (engine: EngineInterface, setFolder: string) => {
   const setName = setFolder.split("/").pop() ?? "";
   await engine.fs.write(
     `${setFolder}/${INDEX_FILE_NAME}`,
@@ -843,9 +857,7 @@ const writeSetIndex = async (engine: EngineInterface, setFolder: string) => {
       "",
       "This index is rewritten each time a plan of this set is saved, edited, moved, deleted or changes status. Build the plans in this order: a plan waits until every plan in its Depends on column is done.",
       "",
-      "| Order | Plan | Kind | Status | Depends on |",
-      "| --- | --- | --- | --- | --- |",
-      ...planNames.map((name, i) => composeIndexRow(name, planTexts[i] ?? "")),
+      await readPlanTable(engine, setFolder),
       "",
     ].join("\n")
   );
@@ -1643,7 +1655,7 @@ const renameSet = async (
 const askClaudeToRename = (engine: EngineInterface, requestedSet: string) => {
   askClaude(
     engine,
-    `Rename a saved set of small plans${requestedSet ? `. The user typed "${requestedSet}": if a saved set's name holds it, that is the set to rename; if none does, it is the new name for the set this conversation made or talks about.` : "."} Call ${QUALIFIED_LIST_TOOL_NAME} to find it: the set this conversation made or talks about, else ask the user with AskUserQuestion which of the newest sets they mean. Then call ${QUALIFIED_RENAME_TOOL_NAME} with a name of 2 to 5 words taken from what the set's plans deliver, and reply with the old and new names.`
+    `Rename a saved set of small plans${requestedSet ? `. The user typed "${requestedSet}": if a saved set's name holds it, that is the set to rename; if none does, it is the new name for the set this conversation made or talks about.` : "."} Call ${QUALIFIED_LIST_TOOL_NAME} to find it: the set this conversation made or talks about, else ask the user with AskUserQuestion which set and project they mean. Then call ${QUALIFIED_RENAME_TOOL_NAME} with the selected set's exact folder name, its project, and a new name of 2 to 5 words taken from what the set's plans deliver. Reply with the old and new names.`
   );
   return { text: "Renaming a set of small plans…" };
 };
@@ -1661,40 +1673,55 @@ const listSmallPlans = async (
   toolInput: Record<string, unknown>
 ) => {
   const requestedSet = trimText(toolInput.set);
-  const projectFolder = await resolveRequestedProjectFolder(
-    engine,
-    trimText(toolInput.project)
-  );
-  const savedSetNames = await listSavedSetNames(engine, projectFolder);
-  const shownSetNames = requestedSet
-    ? matchSetNames(savedSetNames, requestedSet)
-    : savedSetNames.slice(0, SHOWN_SET_COUNT);
-  if (shownSetNames.length === 0)
+  const requestedProject = trimText(toolInput.project);
+  const plansRoot = await resolvePlansRoot(engine);
+  const projectFolders = requestedProject
+    ? [await resolveRequestedProjectFolder(engine, requestedProject)]
+    : (await listProjectNames(engine, plansRoot)).map(
+        (name) => `${plansRoot}/${name}`
+      );
+  const savedSets = (
+    await Promise.all(
+      projectFolders.map(async (folder) =>
+        (await listSavedSetNames(engine, folder)).map((name) => ({
+          folder,
+          name,
+        }))
+      )
+    )
+  ).flat();
+  const matchingNames = requestedSet
+    ? new Set(
+        matchSetNames(
+          savedSets.map((set) => set.name),
+          requestedSet
+        )
+      )
+    : undefined;
+  const shownSets = savedSets
+    .filter(({ name }) => !matchingNames || matchingNames.has(name))
+    .sort(
+      (a, b) => b.name.localeCompare(a.name) || a.folder.localeCompare(b.folder)
+    );
+  if (shownSets.length === 0) {
+    const scope = requestedProject ? projectFolders[0] : plansRoot;
     return {
       result: requestedSet
-        ? `No saved set holds "${requestedSet}" in ${projectFolder}.`
-        : `No small plans are saved in ${projectFolder}.`,
+        ? `No saved set holds "${requestedSet}" in ${scope}.`
+        : `No small plans are saved in ${scope}.`,
     };
+  }
   const setTexts = await Promise.all(
-    shownSetNames.map(async (setName) => {
-      const indexPath = `${projectFolder}/${setName}/${INDEX_FILE_NAME}`;
+    shownSets.map(async ({ folder, name }) => {
+      const setPath = `${folder}/${name}`;
+      const indexPath = `${setPath}/${INDEX_FILE_NAME}`;
       const indexText = (await engine.fs.exists(indexPath))
         ? String(await engine.fs.read(indexPath))
-        : "No index.";
-      return `Set ${setName} (${projectFolder}/${setName})\n${indexText}`;
+        : await readPlanTable(engine, setPath);
+      return `Set ${name} (${setPath})\n${indexText}`;
     })
   );
-  const olderSetNames = requestedSet
-    ? []
-    : savedSetNames.slice(SHOWN_SET_COUNT);
-  return {
-    result: [
-      setTexts.join("\n\n"),
-      ...(olderSetNames.length > 0
-        ? [`Older sets: ${olderSetNames.join(", ")}`]
-        : []),
-    ].join("\n"),
-  };
+  return { result: setTexts.join("\n\n") };
 };
 
 const renameSmallPlanSet = async (
@@ -2147,13 +2174,11 @@ const pickSavedSet = async (
         };
   }
   const root = await resolvePlansRoot(engine);
-  const projects = (await engine.fs.list(root).catch(() => [])).filter(
-    (entry) => entry.kind === "dir"
-  );
+  const projects = await listProjectNames(engine, root);
   let hasSavedSets = false;
   const sets = (
     await Promise.all(
-      projects.map(async ({ name: project }) => {
+      projects.map(async (project) => {
         const folder = `${root}/${project}`;
         const saved = await listSavedSetNames(engine, folder);
         if (saved.length) hasSavedSets = true;
@@ -2700,7 +2725,7 @@ export const register: Register = (on) => {
     await $.tool.register({
       name: LIST_TOOL_NAME,
       description:
-        'Lists a project\'s saved small plans: its five newest sets, or the sets whose name holds the given text, each with every plan\'s order, title, kind, status and file. Call it first whenever the user refers to plans or a set without its exact name ("that plan", "the plans we just made", "the login set"), and before you rename, update or build one.',
+        'Lists saved small plans across every project by default, including older and completed sets, newest first. Each set includes its project folder and an index of plan orders, titles, kinds, statuses and files. Pass project only to narrow the search, or set to match by name. Call it for requests like "show my plans" or "what plans do I have?", and to find the exact plan or set before changing or building it. If several projects match an ambiguous request to change or build a plan, confirm which project the user means.',
       inputSchema: LIST_TOOL_SCHEMA,
       isDeferred: true,
     });

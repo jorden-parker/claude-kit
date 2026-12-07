@@ -2052,30 +2052,75 @@ test("the list tool shows only the sets whose name holds the given text", async 
   expect(outcome.result).not.toContain(STANDALONE_SET);
 });
 
-test("the list tool names the older sets it leaves out after the five newest", async ($, on) => {
+test("the list tool shows all sets across projects, newest first, including done plans", async ($, on) => {
+  const olderSet = "2026-10-31-0900-archived-set";
+  const otherProject = `${PLANS_FOLDER}/research`;
   const seededFiles = Object.fromEntries(
     ["01", "02", "03", "04", "05", "06"].map((order) => [
       `${PROJECT_FOLDER}/2026-11-${order}-0900-set-${order}/index.md`,
       `index ${order}`,
     ])
   );
-  mockEngine(on, seededFiles);
+  mockEngine(on, {
+    ...seededFiles,
+    [`${otherProject}/${olderSet}/index.md`]: "Archived plan | done",
+  });
 
   const outcome = await callTool($, LIST_TOOL);
 
-  expect(outcome.result).not.toContain("Set 2026-11-01-0900-set-01 (");
-  expect(outcome.result).toContain("\nOlder sets: 2026-11-01-0900-set-01");
+  expect(outcome.result).toContain(
+    `Set ${olderSet} (${otherProject}/${olderSet})\nArchived plan | done`
+  );
+  expect(String(outcome.result).match(/^Set /gm)).toHaveLength(7);
+  expect(
+    String(outcome.result).indexOf("Set 2026-11-06-0900-set-06")
+  ).toBeLessThan(String(outcome.result).indexOf(`Set ${olderSet}`));
+});
+
+test("the list tool searches all projects and distinguishes sets with the same name", async ($, on) => {
+  const otherProject = `${PLANS_FOLDER}/research`;
+  mockEngine(on, {
+    [`${PROJECT_FOLDER}/${HANDOFF_SET}/index.md`]: "local index",
+    [`${otherProject}/${HANDOFF_SET}/index.md`]: "research index",
+    [`${otherProject}/${STANDALONE_SET}/index.md`]: "unrelated index",
+  });
+
+  const outcome = await callTool($, LIST_TOOL, { set: "fix-login" });
+
+  expect(outcome.result).toBe(
+    [
+      `Set ${HANDOFF_SET} (${PROJECT_FOLDER}/${HANDOFF_SET})\nlocal index`,
+      `Set ${HANDOFF_SET} (${otherProject}/${HANDOFF_SET})\nresearch index`,
+    ].join("\n\n")
+  );
+});
+
+test("the list tool shows saved plans even when a set has no index", async ($, on) => {
+  const otherSetPath = `${PLANS_FOLDER}/research/${HANDOFF_SET}`;
+  const { files } = mockEngine(on, {
+    [`${otherSetPath}/01-clear-the-cached-token.md`]:
+      FIX_LOGIN_PLAN_TEXT.replace("status: pending", "status: done"),
+  });
+
+  const outcome = await callTool($, LIST_TOOL);
+
+  expect(outcome.result).toContain(`Set ${HANDOFF_SET} (${otherSetPath})`);
+  expect(outcome.result).toContain(
+    "[Clear the cached token](01-clear-the-cached-token.md) | fix | done"
+  );
+  expect(files.has(`${otherSetPath}/index.md`)).toBe(false);
 });
 
 test("the list tool says when no set is saved, or none holds the given text", async ($, on) => {
   mockEngine(on);
 
   const everySet = await callTool($, LIST_TOOL);
-  const namedSet = await callTool($, LIST_TOOL, { set: "nothing-like-this" });
+  const namedSet = await callTool($, LIST_TOOL, {
+    set: "nothing-like-this",
+    project: "claude-kit",
+  });
 
-  expect(everySet.result).toBe(
-    `No small plans are saved in ${PROJECT_FOLDER}.`
-  );
+  expect(everySet.result).toBe(`No small plans are saved in ${PLANS_FOLDER}.`);
   expect(namedSet.result).toBe(
     `No saved set holds "nothing-like-this" in ${PROJECT_FOLDER}.`
   );
@@ -2208,7 +2253,10 @@ test("a plan for a plain topic name is saved under that name with no repository"
 test("list_small_plans lists a plain topic name", async ($, on) => {
   mockEngine(
     on,
-    { [`${PLANS_FOLDER}/research/${HANDOFF_SET}/index.md`]: "topic index" },
+    {
+      [`${PLANS_FOLDER}/research/${HANDOFF_SET}/index.md`]: "topic index",
+      [`${PROJECT_FOLDER}/${HANDOFF_SET}/index.md`]: "current project index",
+    },
     ""
   );
 

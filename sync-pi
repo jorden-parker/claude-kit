@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="Usage: claude-kit sync-pi [--local] [plugin...]
+usage="Usage: claude-kit sync pi [--local] [plugin...]
 Installs this repo's plugins into pi as local packages: register.ts modules and Claude Code command hooks. Run it again after changes.
 Without arguments it syncs every plugin under plugins/. PI_CODING_AGENT_DIR overrides ~/.pi/agent.
 --local installs into the current folder's .pi/settings.json instead, for that project only."

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="Usage: claude-kit sync-opencode [plugin...]
+usage="Usage: claude-kit sync opencode [plugin...]
 Installs this repo's plugins into OpenCode: skills, commands, agents, an MCP server in opencode.json for each register.ts plugin's tools, command hooks as a plugin file (OpenCode 2 and later), and output styles as instructions. Run it again after changes.
 Without arguments it syncs every plugin under plugins/ and removes plugins that left the repo.
 OPENCODE_CONFIG_DIR overrides ~/.config/opencode."

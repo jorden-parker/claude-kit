@@ -90,6 +90,7 @@ claude-kit update                              # set up this machine and update 
 claude-kit profile coding|ui|planning|notes    # pick the plugins for the project in the current folder
 claude-kit opusplan [options] [-- claude args] # launch or apply opusplan + Haiku subagents + statusLine + spend caps
 claude-kit statusline                          # live cost/cap and context % statusLine command
+claude-kit completion zsh|bash                 # print shell autocompletion script (auto-installed by update)
 claude-kit doctor                              # compare checkout and installed plugin versions
 claude-kit notes [section]                     # browse saved notes (see Notes viewer)
 claude-kit agent-models [-list]                # pick each subagent's model (see Agent models)

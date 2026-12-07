@@ -6,6 +6,7 @@ usage="Usage: claude-kit <command>
   profile coding|ui|planning|notes    turn plugins on or off for the project in the current folder (aliases: code, web)
   opusplan [options] [-- claude args] launch Claude Code with opusplan + Haiku subagents, or --apply/--apply-local defaults
   statusline                          render the harness cost/context statusLine from stdin JSON
+  completion zsh|bash                 print shell autocompletion script (auto-installed by update)
   doctor                              compare each plugin's checkout version with the installed one
   notes [section]                     open the saved notes in the browser
   agent-models [-list]                pick the model each of this repo's subagents runs on
@@ -35,11 +36,146 @@ repository_root="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 link_directory="${CLAUDE_KIT_LINK_DIR:-$HOME/.local/bin}"
 failed_steps=()
 
+emit_zsh_completion() {
+  cat <<'EOF'
+_claude_kit() {
+  local -a commands
+  commands=(
+    'update:pull checkout, update installed plugins, sync other tools'
+    'profile:turn plugins on or off for the current project'
+    'opusplan:launch or apply opusplan with Haiku subagents and spend caps'
+    'statusline:render the harness cost and context statusLine'
+    'completion:print shell autocompletion script (zsh or bash)'
+    'doctor:compare checkout and installed plugin versions'
+    'notes:open saved notes in the browser'
+    'agent-models:pick the model each subagent runs on'
+    'ledger:show or analyze the token ledger'
+    'help:show usage information'
+  )
+  if (( CURRENT == 2 )); then
+    _describe -t commands 'claude-kit command' commands
+    return
+  fi
+  local cmd=$words[2]
+  words=(${words[2,-1]})
+  (( CURRENT-- ))
+  case $cmd in
+    profile)
+      _arguments '1:profile:(coding ui planning notes code web)'
+      ;;
+    opusplan)
+      _arguments \
+        '--effort[Reasoning effort]:effort:(low medium high xhigh max)' \
+        '--budget[Session hard cap in USD]:usd:' \
+        '--no-mcp[Launch with zero MCP server schemas]' \
+        '--dry-run[Print resolved env and command without launching]' \
+        '--apply[Merge opusplan defaults into ~/.claude/settings.json]' \
+        '--apply-local[Merge opusplan defaults into .claude/settings.local.json]' \
+        '--statusline[Configure harness statusLine when applying]' \
+        '--deny-reads[Merge native Read deny rules when applying]' \
+        '--force[Overwrite conflicting keys when applying]' \
+        '-h[Show help]' \
+        '--help[Show help]'
+      ;;
+    completion)
+      _arguments '1:shell:(zsh bash)'
+      ;;
+    notes)
+      _arguments '1:section:(handoffs project-notes small-plans brainstorm)'
+      ;;
+    agent-models)
+      _arguments \
+        '-list[Print agents and models, then exit]' \
+        '-repo[Repository checkout path]:path:_files -/'
+      ;;
+    ledger)
+      _arguments \
+        '1:subcommand:(verify analyze diagnose rescan)' \
+        '--fixed[Record a deployment fix note]:note:' \
+        '--days[Lookback window in days]:days:' \
+        '--help[Show help]'
+      ;;
+    *)
+      _files
+      ;;
+  esac
+}
+(( $+functions[compdef] )) && compdef _claude_kit claude-kit
+EOF
+}
+
+emit_bash_completion() {
+  cat <<'EOF'
+_claude_kit_complete() {
+  local cur prev cmd
+  cur="${COMP_WORDS[COMP_CWORD]}"
+  prev="${COMP_WORDS[COMP_CWORD-1]}"
+  if [[ $COMP_CWORD -eq 1 ]]; then
+    COMPREPLY=( $(compgen -W "update profile opusplan statusline completion doctor notes agent-models ledger help" -- "$cur") )
+    return 0
+  fi
+  case "$prev" in
+    --effort) COMPREPLY=( $(compgen -W "low medium high xhigh max" -- "$cur") ); return 0 ;;
+  esac
+  cmd="${COMP_WORDS[1]}"
+  case "$cmd" in
+    profile) COMPREPLY=( $(compgen -W "coding ui planning notes code web" -- "$cur") ); return 0 ;;
+    opusplan) COMPREPLY=( $(compgen -W "--effort --budget --no-mcp --dry-run --apply --apply-local --statusline --deny-reads --force --help" -- "$cur") ); return 0 ;;
+    completion) COMPREPLY=( $(compgen -W "zsh bash" -- "$cur") ); return 0 ;;
+    notes) COMPREPLY=( $(compgen -W "handoffs project-notes small-plans brainstorm" -- "$cur") ); return 0 ;;
+    agent-models) COMPREPLY=( $(compgen -W "-list -repo" -- "$cur") ); return 0 ;;
+    ledger) COMPREPLY=( $(compgen -W "verify analyze diagnose rescan --fixed --days --help" -- "$cur") ); return 0 ;;
+  esac
+}
+complete -F _claude_kit_complete claude-kit
+EOF
+}
+
+run_completion() {
+  case "${1:-}" in
+    zsh) emit_zsh_completion ;;
+    bash) emit_bash_completion ;;
+    *) fail "Usage: claude-kit completion zsh|bash" ;;
+  esac
+}
+
+install_completions() {
+  local completion_directory="${CLAUDE_KIT_COMPLETION_DIR:-$state_directory/completions}"
+  mkdir -p "$completion_directory"
+  emit_zsh_completion > "$completion_directory/claude-kit.zsh"
+  emit_bash_completion > "$completion_directory/claude-kit.bash"
+
+  local shell_name rc_file completion_file
+  shell_name="$(basename "${CLAUDE_KIT_SHELL:-${SHELL:-zsh}}")"
+  case "$shell_name" in
+    zsh)
+      rc_file="${CLAUDE_KIT_RC_FILE-$HOME/.zshrc}"
+      completion_file="$completion_directory/claude-kit.zsh"
+      ;;
+    bash)
+      rc_file="${CLAUDE_KIT_RC_FILE-$HOME/.bashrc}"
+      completion_file="$completion_directory/claude-kit.bash"
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+
+  [ -n "$rc_file" ] || return 0
+  mkdir -p "$(dirname "$rc_file")"
+  touch "$rc_file"
+  if ! grep -Fq "claude-kit.$shell_name" "$rc_file"; then
+    printf '\n[ -f "%s" ] && source "%s"\n' "$completion_file" "$completion_file" >> "$rc_file"
+    echo "Installed $shell_name completion into $rc_file"
+  fi
+}
+
 case "${1:-}" in
   notes) shift; exec "$repository_root/notes-viewer/claude-notes" "$@" ;;
   agent-models) shift; exec "$repository_root/agent-models/claude-agent-models" "$@" ;;
   ledger) shift; exec "$repository_root/plugins/harness/bin/claude-ledger" "$@" ;;
   statusline) shift; exec "$repository_root/plugins/harness/bin/statusline" "$@" ;;
+  completion) shift; run_completion "$@"; exit 0 ;;
 esac
 
 command -v jq >/dev/null || fail "claude-kit needs jq: brew install jq"
@@ -480,6 +616,7 @@ fi
 
 mkdir -p "$link_directory"
 link_command "$repository_root/claude-kit"
+install_completions || failed_steps+=("install shell completions")
 for retired_command in claude-kit-update claude-kit-doctor claude-notes claude-agent-models claude-ledger; do
   retired_link="$link_directory/$retired_command"
   if [ -L "$retired_link" ] && [[ "$(readlink "$retired_link")" == "$repository_root"/* ]]; then

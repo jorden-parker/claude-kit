@@ -87,6 +87,7 @@ run_update() {
     MARKETPLACES_JSON="$sandbox/marketplaces.json" CLAUDE_KIT_LINK_DIR="$link_directory" \
     CLAUDE_KIT_LEDGER_COMMAND="$sandbox/fake-ledger" LEDGER_CALLS="$ledger_calls" \
     CLAUDE_KIT_SYNC_DIR="$sandbox/sync" CLAUDE_KIT_STATE_DIR="$state_directory" \
+    CLAUDE_KIT_SHELL="zsh" CLAUDE_KIT_RC_FILE="$sandbox/zshrc" \
     bash "$update_script" update 2>&1
 }
 
@@ -481,7 +482,8 @@ update_script="$repository_root/claude-kit-update"
 output="$(PATH="$sandbox/bin:$PATH" CLAUDE_CALLS="$claude_calls" PLUGINS_JSON="$sandbox/plugins.json" \
   MARKETPLACES_JSON="$sandbox/marketplaces.json" CLAUDE_KIT_LINK_DIR="$link_directory" \
   CLAUDE_KIT_LEDGER_COMMAND="$sandbox/fake-ledger" LEDGER_CALLS="$ledger_calls" \
-  CLAUDE_KIT_SYNC_DIR="$sandbox/sync" CLAUDE_KIT_STATE_DIR="$state_directory" bash "$update_script" 2>&1)"
+  CLAUDE_KIT_SYNC_DIR="$sandbox/sync" CLAUDE_KIT_STATE_DIR="$state_directory" \
+  CLAUDE_KIT_SHELL="zsh" CLAUDE_KIT_RC_FILE="$sandbox/zshrc" bash "$update_script" 2>&1)"
 expect "the old claude-kit-update hands over to claude-kit update" grep -qF "Start a new Claude Code session" <<<"$output"
 
 fake_tools="$sandbox/fake-tools"
@@ -561,5 +563,16 @@ expect "an update with ui-design installed exits 0" [ "$status" -eq 0 ]
 expect "ui-design, which left claude-kit, is uninstalled in its own scope" called "plugin uninstall ui-design@claude-kit --scope project"
 expect "ui-design is not updated before it is uninstalled" not_called "plugin update ui-design@claude-kit"
 expect "the removal is named" grep -qxF "Removed ui-design: it is no longer part of claude-kit" <<<"$output"
+
+zsh_completion="$(PATH="$system_path" bash "$repository_root/claude-kit" completion zsh)"
+bash_completion="$(PATH="$system_path" bash "$repository_root/claude-kit" completion bash)"
+expect "claude-kit completion zsh prints valid zsh syntax" zsh -n <<<"$zsh_completion"
+expect "claude-kit completion bash prints valid bash syntax" bash -n <<<"$bash_completion"
+for expected_cmd in update profile opusplan statusline completion doctor notes agent-models ledger; do
+  expect "zsh completion lists $expected_cmd" grep -qF "'$expected_cmd:" <<<"$zsh_completion"
+  expect "bash completion lists $expected_cmd" grep -qF "$expected_cmd" <<<"$bash_completion"
+done
+expect "claude-kit update writes cached zsh and bash completion files" test -f "$state_directory/completions/claude-kit.zsh" -a -f "$state_directory/completions/claude-kit.bash"
+expect "claude-kit update wires shell completion once into rc file" [ "$(grep -cF "claude-kit.zsh" "$sandbox/zshrc")" -eq 1 ]
 
 [ "$failures" -eq 0 ] || exit 1

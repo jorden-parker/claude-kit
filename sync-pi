@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="Usage: ./sync-pi [--local] [plugin...]
+usage="Usage: claude-kit sync-pi [--local] [plugin...]
 Installs this repo's plugins into pi as local packages: register.ts modules and Claude Code command hooks. Run it again after changes.
 Without arguments it syncs every plugin under plugins/. PI_CODING_AGENT_DIR overrides ~/.pi/agent.
 --local installs into the current folder's .pi/settings.json instead, for that project only."
@@ -9,16 +9,16 @@ Without arguments it syncs every plugin under plugins/. PI_CODING_AGENT_DIR over
 source "$(dirname "$0")/plugin-host/sync-lib.sh"
 exit_after_usage_request "$usage" "${1:-}"
 
+is_local=false
 install_options=()
 installed_where="installed."
 package_root="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/claude-kit"
 if [ "${1:-}" = "--local" ]; then
   shift
+  is_local=true
   install_options=(-l --approve)
   installed_where="installed in this project."
   package_root="$(pwd -P)/.pi/claude-kit"
-  mkdir -p "$package_root"
-  echo "claude-kit/" > "$package_root/../.gitignore"
 fi
 
 sync_plugin() {
@@ -49,5 +49,19 @@ sync_plugin() {
   fi
 }
 
+select_plugin_folders "$@"
 require_commands pi jq rsync bun node
-sync_plugins "$@"
+if [ "$is_local" = true ]; then
+  mkdir -p "$package_root"
+  ignore_file="$package_root/../.gitignore"
+  last_rule=""
+  if [ -f "$ignore_file" ]; then
+    last_rule="$(awk '!/^(#|[[:space:]]*$)/ { rule = $0 } END { print rule }' "$ignore_file")"
+  fi
+  # Keep our rule last so a later negation cannot expose generated packages.
+  if [ "$last_rule" != 'claude-kit/' ]; then
+    [ ! -s "$ignore_file" ] || printf '\n' >> "$ignore_file"
+    printf 'claude-kit/\n' >> "$ignore_file"
+  fi
+fi
+sync_plugins

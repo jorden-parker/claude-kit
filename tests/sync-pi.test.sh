@@ -86,7 +86,8 @@ expect "the bundled hook extension registers the pi events it maps" hook_events_
 unquoted_colon_descriptions() { grep -hE '^description: [^"].*: ' "$repository_root"/plugins/*/portable-commands/*.md; }
 expect "a description holding a colon is quoted, or its front matter is not valid YAML" test -z "$(unquoted_colon_descriptions)"
 
-mkdir -p "$sandbox/project"
+mkdir -p "$sandbox/project/.pi"
+printf 'keep-me/' > "$sandbox/project/.pi/.gitignore"
 : > "$FAKE_PI_LOG"
 local_output="$(cd "$sandbox/project" && PATH="$sandbox/bin:$PATH" PI_CODING_AGENT_DIR="$sandbox/agent" bash "$sync_script" --local memory verify 2>&1)"
 local_status=$?
@@ -101,5 +102,43 @@ expect "--local says where it installed" output_has "memory: installed in this p
 expect "--local installs a hook-only plugin into the project" log_has "install $(cd "$sandbox/project" && pwd -P)/.pi/claude-kit/verify -l --approve"
 expect "--local ships the hook extension of a hook-only plugin" test -f "$(cd "$sandbox/project" && pwd -P)/.pi/claude-kit/verify/pi-hooks-extension.js"
 expect "--local keeps the built packages out of git" grep -qxF 'claude-kit/' "$sandbox/project/.pi/.gitignore"
+expect "--local preserves an existing ignore entry without a trailing newline" grep -qxF 'keep-me/' "$sandbox/project/.pi/.gitignore"
+(
+  cd "$sandbox/project" && PATH="$sandbox/bin:$PATH" bash "$sync_script" --local memory
+) >/dev/null 2>&1
+expect "a repeated local sync does not duplicate the ignore entry" \
+  [ "$(grep -cxF 'claude-kit/' "$sandbox/project/.pi/.gitignore")" -eq 1 ]
+
+git -C "$sandbox/project" init -q
+printf '%s\n' '!claude-kit/' >> "$sandbox/project/.pi/.gitignore"
+(
+  cd "$sandbox/project" && PATH="$sandbox/bin:$PATH" bash "$sync_script" --local memory
+) >/dev/null 2>&1
+expect "local sync keeps generated packages ignored even after a negated rule" \
+  git -C "$sandbox/project" check-ignore -q .pi/claude-kit/memory/plugin-host-extension.js
+expect "local sync keeps the user's negated rule" \
+  grep -qxF '!claude-kit/' "$sandbox/project/.pi/.gitignore"
+
+mkdir -p "$sandbox/invalid-project"
+: > "$FAKE_PI_LOG"
+output="$(cd "$sandbox/invalid-project" && PATH="$sandbox/bin:$PATH" bash "$sync_script" --local memory ../plugins/verify 2>&1)"
+expect "a path is rejected as a plugin argument" [ "$?" -eq 2 ]
+expect "the unknown plugin argument is named" output_has 'Unknown plugin: ../plugins/verify'
+expect "invalid arguments leave the project untouched" test ! -e "$sandbox/invalid-project/.pi"
+expect "invalid arguments do not install earlier selections" test ! -s "$FAKE_PI_LOG"
+
+export REAL_RSYNC="$(command -v rsync)"
+cat > "$sandbox/bin/rsync" <<'FAKE'
+#!/usr/bin/env bash
+"$REAL_RSYNC" "$@"
+echo 'rsync failed' >&2
+exit 23
+FAKE
+chmod +x "$sandbox/bin/rsync"
+: > "$FAKE_PI_LOG"
+output="$(PATH="$sandbox/bin:$PATH" PI_CODING_AGENT_DIR="$sandbox/agent" bash "$sync_script" memory 2>&1)"
+expect "a failed staging copy fails the sync" [ "$?" -eq 1 ]
+expect "the staging failure is reported" output_has 'rsync failed'
+expect "a failed staging copy is not installed" test ! -s "$FAKE_PI_LOG"
 
 [ "$failures" -eq 0 ] || exit 1

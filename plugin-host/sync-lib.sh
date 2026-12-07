@@ -15,12 +15,30 @@ require_commands() {
 
 select_plugin_folders() {
   plugin_folders=()
+  sync_all_plugins=false
   if [ "$#" -eq 0 ]; then
-    plugin_folders=("$repository_root"/plugins/*/)
+    sync_all_plugins=true
+    local manifest
+    for manifest in "$repository_root"/plugins/*/.claude-plugin/plugin.json; do
+      [ -f "$manifest" ] || continue
+      plugin_folders+=("${manifest%/.claude-plugin/plugin.json}")
+    done
     return
   fi
-  local plugin_name
-  for plugin_name in "$@"; do plugin_folders+=("$repository_root/plugins/$plugin_name"); done
+  local plugin_name plugin_folder
+  for plugin_name in "$@"; do
+    plugin_folder="$repository_root/plugins/$plugin_name"
+    case "$plugin_name" in
+      ''|-*|*[!a-z0-9-]*) ;;
+      *)
+        if [ -f "$plugin_folder/.claude-plugin/plugin.json" ]; then
+          plugin_folders+=("$plugin_folder")
+          continue
+        fi ;;
+    esac
+    printf 'Unknown plugin: %s\nRun with --help for usage.\n' "$plugin_name" >&2
+    exit 2
+  done
 }
 
 read_plugin_name() {
@@ -47,9 +65,9 @@ stage_plugin() {
   local target="$1" plugin_folder="$2" staged_folder="$3" output_style_exclude=(--exclude output-styles)
   local install_arguments=("${@:4}")
   case "$target" in crush | opencode | codex) output_style_exclude=() ;; esac
-  mkdir -p "$staged_folder"
+  mkdir -p "$staged_folder" || return
   rsync -a --delete --delete-excluded --exclude node_modules --exclude tests --exclude .git \
-    ${output_style_exclude[@]+"${output_style_exclude[@]}"} "$plugin_folder/" "$staged_folder/"
+    ${output_style_exclude[@]+"${output_style_exclude[@]}"} "$plugin_folder/" "$staged_folder/" || return
   if [ "${#install_arguments[@]}" -gt 0 ] || [ "$target" = codex ] ||
     uses_module_api "$plugin_folder" || hosts_command_hooks "$target" "$plugin_folder"; then
     bun "$repository_root/plugin-host/build.ts" "$target" "$plugin_folder" "$staged_folder" \
@@ -70,7 +88,7 @@ remove_plugins_gone_from_repo() {
   for entry in "$staging_root"/*.files "$staging_root"/*/; do
     [ -e "$entry" ] || continue
     plugin_name="$(basename "${entry%/}" .files)"
-    [ -d "$repository_root/plugins/$plugin_name" ] && continue
+    [ -f "$repository_root/plugins/$plugin_name/.claude-plugin/plugin.json" ] && continue
     remove_plugin "$plugin_name"
     rm -rf "${staging_root:?}/$plugin_name"
     echo "$plugin_name: removed, since it is no longer in this repo"
@@ -78,12 +96,11 @@ remove_plugins_gone_from_repo() {
 }
 
 sync_plugins() {
-  select_plugin_folders "$@"
-  if [ "$#" -eq 0 ] && declare -F remove_plugin >/dev/null; then
+  if [ "$sync_all_plugins" = true ] && declare -F remove_plugin >/dev/null; then
     remove_plugins_gone_from_repo
   fi
   local plugin_folder
-  for plugin_folder in "${plugin_folders[@]}"; do sync_plugin "${plugin_folder%/}"; done
+  for plugin_folder in ${plugin_folders[@]+"${plugin_folders[@]}"}; do sync_plugin "$plugin_folder"; done
   [ "${#failed_plugins[@]}" -eq 0 ] && return 0
   echo "Failed: ${failed_plugins[*]}" >&2
   exit 1

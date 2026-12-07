@@ -68,5 +68,19 @@ expect "syncing one plugin succeeds" test "$?" -eq 0
 expect "syncing one plugin removes nothing" test -d "$staging_root/retired"
 expect "syncing one plugin adds only that plugin" test "$(grep -c '^plugin add' "$sandbox/commands.log")" -eq 1
 
+checkout="$sandbox/checkout"
+mkdir -p "$checkout/plugins/retired" "$checkout/plugin-host" "$checkout/.claude-plugin"
+echo 'leftover notes' > "$checkout/plugins/retired/notes.txt"
+cp "$sync_script" "$checkout/sync-codex"
+cp "$repository_root/plugin-host/sync-lib.sh" "$checkout/plugin-host/"
+printf '%s\n' '{"name":"claude-kit","plugins":[]}' > "$checkout/.claude-plugin/marketplace.json"
+sync_script="$checkout/sync-codex"
+: > "$sandbox/commands.log"
+output="$(run_sync)"
+expect "full sync succeeds with only a manifestless directory in the checkout" test "$?" -eq 0
+expect "a leftover source directory does not keep a retired plugin installed" \
+  grep -qxF 'plugin remove retired@claude-kit' "$sandbox/commands.log"
+expect "retirement keeps the leftover source files" test -f "$checkout/plugins/retired/notes.txt"
+
 [ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }
 echo "all passed"

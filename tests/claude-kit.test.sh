@@ -574,11 +574,60 @@ zsh_completion="$(PATH="$system_path" bash "$repository_root/claude-kit" complet
 bash_completion="$(PATH="$system_path" bash "$repository_root/claude-kit" completion bash)"
 expect "claude-kit completion zsh prints valid zsh syntax" zsh -n <<<"$zsh_completion"
 expect "claude-kit completion bash prints valid bash syntax" bash -n <<<"$bash_completion"
-for expected_cmd in update profile opusplan statusline completion doctor notes agent-models ledger; do
+for expected_cmd in update profile opusplan statusline completion doctor notes agent-models ledger sync-pi sync-qwen sync-opencode sync-crush sync-codex; do
   expect "zsh completion lists $expected_cmd" grep -qF "'$expected_cmd:" <<<"$zsh_completion"
   expect "bash completion lists $expected_cmd" grep -qF "$expected_cmd" <<<"$bash_completion"
 done
+
+ln -s "$repository_root/claude-kit" "$sandbox/claude-kit"
+for target in pi qwen opencode crush codex; do
+  output="$(PATH=/usr/bin:/bin "$sandbox/claude-kit" "sync-$target" --help)"
+  expect "sync-$target help works through the installed link without jq" [ "$?" -eq 0 ]
+  expect "sync-$target shows CLI usage" grep -qF "Usage: claude-kit sync-$target " <<<"$output"
+done
+
+cat > "$sandbox/sync/sync-pi" <<'STUB'
+printf '%s\n' "$PWD" "$@"
+exit 7
+STUB
+output="$(cd "$sandbox" && CLAUDE_KIT_SYNC_DIR="$sandbox/sync" "$sandbox/claude-kit" sync-pi --local memory verify)"
+expect "sync forwarding preserves the script's exit status" [ "$?" -eq 7 ]
+expect "sync forwarding preserves the current folder and arguments" \
+  [ "$output" = "$(printf '%s\n' "$(cd "$sandbox" && pwd)" --local memory verify)" ]
+
+complete_in_bash() (
+  source "$state_directory/completions/claude-kit.bash"
+  COMP_WORDS=(claude-kit "$@")
+  COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
+  COMPREPLY=()
+  _claude_kit_complete
+  printf '%s\n' ${COMPREPLY[@]+"${COMPREPLY[@]}"}
+)
+complete_in_zsh() {
+  zsh -fc '
+    source "$1"
+    shift
+    _arguments() { printf "%s\n" "$@"; }
+    _files() { :; }
+    words=(claude-kit "$@")
+    CURRENT=$#words
+    _claude_kit
+  ' zsh "$state_directory/completions/claude-kit.zsh" "$@"
+}
+expect "Bash completes sync target prefixes" grep -qxF sync-pi <<<"$(complete_in_bash sync-p)"
+expect "Bash completes pi's local flag" grep -qxF -- --local <<<"$(complete_in_bash sync-pi --l)"
+expect "Bash completes plugin names after --local" grep -qxF memory <<<"$(complete_in_bash sync-pi --local mem)"
+expect "Zsh supplies the pi local flag" grep -qF -- '--local[' <<<"$(complete_in_zsh sync-pi '')"
+for target in pi qwen opencode crush codex; do
+  expect "Bash completes plugin names for $target" grep -qxF memory <<<"$(complete_in_bash "sync-$target" mem)"
+  expect "Zsh supplies plugin names for $target" grep -qF memory <<<"$(complete_in_zsh "sync-$target" mem)"
+done
+expect "Bash does not offer --local for Codex" [ -z "$(complete_in_bash sync-codex --l)" ]
+expect "Bash does not offer --local after a plugin" [ -z "$(complete_in_bash sync-pi memory --l)" ]
+expect "Zsh does not offer --local after a plugin" [ "$(complete_in_zsh sync-pi memory --l | grep -cF -- '--local[')" -eq 0 ]
 expect "claude-kit update writes cached zsh and bash completion files" test -f "$state_directory/completions/claude-kit.zsh" -a -f "$state_directory/completions/claude-kit.bash"
 expect "claude-kit update wires shell completion once into rc file" [ "$(grep -cF "claude-kit.zsh" "$sandbox/zshrc")" -eq 1 ]
+expect "the installed Zsh script registers completion without a shell framework" \
+  zsh -fc 'source "$1" && [[ ${_comps[claude-kit]} == _claude_kit ]]' zsh "$sandbox/zshrc"
 
 [ "$failures" -eq 0 ] || exit 1

@@ -8,6 +8,8 @@ Core Claude Code cost-efficiency plugin consolidating `guards`, `adhd-style`, an
 - **ADHD output style:** Leads with the answer, keeps replies short and scannable, and avoids narration between tool calls to minimize 5x-priced output tokens.
 - **Token ledger (`claude-kit ledger`):** Records per-session and per-subagent token use under `~/.cache/token-ledger/sessions/`, prices Anthropic and Bedrock GPT models (`gpt-6.2-sol`, `gpt-6-luna`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5`), and nudges `/handoff` + `/clear` at +75k context growth. `claude-kit ledger analyze` also lists hook denials and the harness's own Stop blocks (both from `~/.cache/guards/hooks.log`) and other plugins' Stop/SubagentStop blocks (from `stop_hook_summary` rows in the Claude Code transcripts, so only while the transcript exists) by hook name for the sessions it covers.
 
+The status line keeps the model and context meter but omits pricing and skips recording the reported USD cost when `ANTHROPIC_BASE_URL` points to a loopback address, regardless of model or port. For local inference on a LAN or behind a custom hostname, set `CLAUDE_KIT_STATUS_LINE_COST=0` in the Claude Code environment. Set it to `1` to keep pricing for a localhost proxy that forwards to a paid provider.
+
 ## What bounds Bash output
 
 - **A command that succeeds** is trimmed after it runs (`bash-trim`, a `PostToolUse` hook that replaces the result). So in Claude Code an unbounded `git log`, `git diff` or `find` runs as written, with no denial and no extra turn.

@@ -35,13 +35,30 @@ export function buildProgressBar(percentage: number, width = 10): string {
   return "█".repeat(filled) + "░".repeat(width - filled);
 }
 
-export function renderStatusLine(
-  event: StatusLineEvent,
-  nowMs = Date.now()
-): string {
-  const modelName = event.model?.display_name || event.model?.id || "Claude";
-  const effort =
-    event.effort?.level || process.env.CLAUDE_CODE_EFFORT_LEVEL || "medium";
+function shouldShowCost(): boolean {
+  const setting = process.env.CLAUDE_KIT_STATUS_LINE_COST;
+  if (setting === "0") return false;
+  if (setting === "1") return true;
+
+  const baseUrl = process.env.ANTHROPIC_BASE_URL;
+  const endpoint = baseUrl ? URL.parse(baseUrl) : null;
+  if (endpoint?.protocol !== "http:" && endpoint?.protocol !== "https:") {
+    return true;
+  }
+
+  const host = endpoint.hostname.replace(/\.$/, "");
+  return !(
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    /^127(?:\.\d+){3}$/.test(host) ||
+    host === "[::1]" ||
+    /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]+\]$/.test(host)
+  );
+}
+
+function renderCostSegment(event: StatusLineEvent, nowMs: number): string {
+  if (!shouldShowCost()) return "";
+
   const totalCost = Number(event.cost?.total_cost_usd ?? 0);
   const sessionId = event.session_id || process.env.CLAUDE_SESSION_ID;
 
@@ -49,7 +66,6 @@ export function renderStatusLine(
     recordAuthoritativeCost(sessionId, totalCost, undefined, nowMs);
   }
 
-  const usedPct = Number(event.context_window?.used_percentage ?? 0);
   const hardCap = readNumberEnv(
     "CLAUDE_KIT_SESSION_HARD_CAP_USD",
     "CC_GOV_SESSION_HARD_CAP_USD",
@@ -60,15 +76,26 @@ export function renderStatusLine(
     "CC_GOV_SESSION_WARN_USD",
     3.0
   );
-  const warnPct = readNumberEnv("CLAUDE_KIT_CONTEXT_WARN_PCT", undefined, 55);
-  const critPct = readNumberEnv("CLAUDE_KIT_CONTEXT_CRIT_PCT", undefined, 70);
-
   const costColor =
     hardCap > 0 && totalCost >= hardCap
       ? `${ANSI_BOLD}${ANSI_RED}`
       : warnCap > 0 && totalCost >= warnCap
         ? ANSI_YELLOW
         : ANSI_GREEN;
+  const capLabel = hardCap > 0 ? `/$${hardCap.toFixed(2)}` : "";
+  return `${costColor}$${totalCost.toFixed(2)}${capLabel}${ANSI_RESET} `;
+}
+
+export function renderStatusLine(
+  event: StatusLineEvent,
+  nowMs = Date.now()
+): string {
+  const modelName = event.model?.display_name || event.model?.id || "Claude";
+  const effort =
+    event.effort?.level || process.env.CLAUDE_CODE_EFFORT_LEVEL || "medium";
+  const usedPct = Number(event.context_window?.used_percentage ?? 0);
+  const warnPct = readNumberEnv("CLAUDE_KIT_CONTEXT_WARN_PCT", undefined, 55);
+  const critPct = readNumberEnv("CLAUDE_KIT_CONTEXT_CRIT_PCT", undefined, 70);
 
   let contextColor = ANSI_GREEN;
   let contextNudge = "";
@@ -88,10 +115,9 @@ export function renderStatusLine(
     ? ` ${ANSI_DIM}| sub:${subagentLabel}${ANSI_RESET}`
     : "";
 
-  const capLabel = hardCap > 0 ? `/$${hardCap.toFixed(2)}` : "";
   return (
     `${ANSI_CYAN}[${modelName} · ${effort}]${ANSI_RESET} ` +
-    `${costColor}$${totalCost.toFixed(2)}${capLabel}${ANSI_RESET} ` +
+    renderCostSegment(event, nowMs) +
     `${ANSI_DIM}|${ANSI_RESET} ` +
     `${contextColor}Ctx ${Math.round(usedPct)}% ${buildProgressBar(usedPct)}${ANSI_RESET}` +
     `${contextNudge}${subagentSegment}`

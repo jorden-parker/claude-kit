@@ -1,5 +1,5 @@
 {
   "name": "harness",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Cost-efficient Claude Code core: defers noisy built-in tools, hides blocked agents, bounds and deduplicates reads, trims tool outputs, enforces session/daily USD caps and retry circuit breakers, adds live statusLine and concise ADHD output style, guards commits, and records per-session token cost"
 }
